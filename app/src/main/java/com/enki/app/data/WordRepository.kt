@@ -4,7 +4,6 @@ import androidx.room.withTransaction
 import com.enki.app.data.db.EnkiDatabase
 import com.enki.app.data.db.StudyCardEntity
 import com.enki.app.data.db.WordEntryEntity
-import java.text.Normalizer
 
 /** Imports validated rows transactionally; card progress survives content updates. */
 class WordRepository(private val database: EnkiDatabase) {
@@ -17,7 +16,7 @@ class WordRepository(private val database: EnkiDatabase) {
         var unchanged = 0
         var cardsCreated = 0
         rows.forEach { row ->
-            val key = naturalKey(row.side1, row.side2, row.partOfSpeech)
+            val key = naturalWordKey(row.side1, row.side2, row.partOfSpeech)
             val existing = wordDao.byKey(key)
             if (existing == null) {
                 val wordId = wordDao.insert(row.toEntity(key))
@@ -33,16 +32,6 @@ class WordRepository(private val database: EnkiDatabase) {
         }
         ImportSummary(added, updated, unchanged, cardsCreated)
     }
-
-    /** Length-prefixed concatenation of NFC-normalized parts: no separator can ever collide. */
-    private fun naturalKey(side1: String, side2: String, partOfSpeech: String): String {
-        val a = normalized(side1)
-        val b = normalized(side2)
-        val c = normalized(partOfSpeech)
-        return "${a.length}:${b.length}:${c.length}:$a$b$c"
-    }
-
-    private fun normalized(value: String) = Normalizer.normalize(value.trim(), Normalizer.Form.NFC)
 }
 
 private fun ValidatedWordRow.toEntity(key: String) = WordEntryEntity(
