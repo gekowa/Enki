@@ -92,6 +92,20 @@ class CsvImporterTest {
         assertThat(cacheDirectory.listFiles()!!).isEmpty()
     }
 
+    @Test fun failsImportOnUnterminatedQuoteWithoutWriting() = runTest {
+        val csv = listOf(header, sampleRow, "battery,\"电池；蓄电池").joinToString("\n") + "\n"
+
+        val result = importer.import(csv.byteInputStream(), contentLength = -1)
+
+        assertThat(result).isEqualTo(
+            ImportResult.Failure(
+                listOf(CsvError(row = 3, column = null, message = "CSV 格式错误：EOF reached before encapsulated token finished")),
+            ),
+        )
+        assertThat(wordDao.count()).isEqualTo(0)
+        assertThat(cacheDirectory.listFiles()!!).isEmpty()
+    }
+
     private val header =
         "SIDE_1,SIDE_2,PART_OF_SPEECH,EXAMPLE_1,EXAMPLE_2,EXAMPLE_3," +
             "SIDE_1_OPTION_B,SIDE_1_OPTION_C,SIDE_1_OPTION_D,SIDE_2_OPTION_B,SIDE_2_OPTION_C,SIDE_2_OPTION_D"

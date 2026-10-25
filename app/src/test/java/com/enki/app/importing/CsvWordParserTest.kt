@@ -119,6 +119,17 @@ class CsvWordParserTest {
         assertThat(result.rows).isEmpty()
     }
 
+    @Test fun convertsUnterminatedQuoteIntoLocatedSyntaxError() {
+        val csv = listOf(header, sampleRow, "battery,\"电池；蓄电池").joinToString("\n") + "\n"
+
+        val result = parser.parse(csv.byteInputStream())
+
+        assertThat(result.errors).containsExactly(
+            CsvError(row = 3, column = null, message = "CSV 格式错误：EOF reached before encapsulated token finished"),
+        )
+        assertThat(result.rows).isEmpty()
+    }
+
     private val header =
         "SIDE_1,SIDE_2,PART_OF_SPEECH,EXAMPLE_1,EXAMPLE_2,EXAMPLE_3," +
             "SIDE_1_OPTION_B,SIDE_1_OPTION_C,SIDE_1_OPTION_D,SIDE_2_OPTION_B,SIDE_2_OPTION_C,SIDE_2_OPTION_D"
