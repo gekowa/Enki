@@ -41,6 +41,7 @@ dependencies {
     implementation(libs.nanohttpd)
     ksp(libs.room.compiler)
     testImplementation(libs.junit)
+    testImplementation(libs.coroutines.test)
     testImplementation(libs.truth)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
