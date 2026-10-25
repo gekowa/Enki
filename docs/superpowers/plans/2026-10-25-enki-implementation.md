@@ -306,7 +306,8 @@ class FsrsSchedulerTest {
     @Test fun againUsesTenMinuteRelearningStep() {
         val previous = FsrsCardState(MemoryState(2.3065, 2.118103970459015), now.minus(2, ChronoUnit.DAYS))
         val result = scheduler.schedule(previous, FsrsRating.AGAIN, now)
-        assertThat(result.state.stability).isWithin(1e-6).of(0.5626585100996504)
+        assertThat(result.state.stability).isWithin(1e-6).of(0.6075801062519337)
+        assertThat(result.state.difficulty).isWithin(1e-6).of(7.3945027412797177)
         assertThat(result.intervalDays).isEqualTo(0)
         assertThat(result.dueAt).isEqualTo(now.plus(10, ChronoUnit.MINUTES))
     }
@@ -315,6 +316,7 @@ class FsrsSchedulerTest {
         val previous = FsrsCardState(MemoryState(2.3065, 2.118103970459015), now.minus(2, ChronoUnit.DAYS))
         val result = scheduler.schedule(previous, FsrsRating.GOOD, now)
         assertThat(result.state.stability).isWithin(1e-6).of(10.964332335820703)
+        assertThat(result.state.difficulty).isWithin(1e-6).of(2.1112142357853942)
         assertThat(result.intervalDays).isEqualTo(11)
     }
 }
@@ -342,7 +344,7 @@ data class ScheduleResult(
 
 - [ ] **Step 4: Implement the FSRS-6 formulas**
 
-Use the 21 official default weights below. Clamp difficulty to 1–10, clamp non-Again intervals to 1–36,500 days, and use a 10-minute relearning step for `Again`.
+Use the 21 official default weights below. Follow official FSRS-6 update order: compute stability from the pre-review difficulty, then compute the new difficulty; use unclamped `D0(Easy)` inside mean reversion; clamp final stability to at least 0.001 and cap post-lapse stability with the official short-term bound. Clamp final difficulty to 1–10, clamp non-Again intervals to 1–36,500 days, and use a 10-minute relearning step for `Again`.
 
 ```kotlin
 class FsrsScheduler(
@@ -361,23 +363,22 @@ class FsrsScheduler(
             Duration.between(it.lastReviewAt, reviewedAt).toDays().coerceAtLeast(0).toDouble()
         } ?: 0.0
         val next = when {
-            previous == null -> MemoryState(weights[grade - 1], initialDifficulty(grade))
+            previous == null -> MemoryState(max(0.001, weights[grade - 1]), initialDifficulty(grade))
             elapsedDays == 0.0 -> MemoryState(
                 sameDayStability(previous.memory.stability, grade),
                 nextDifficulty(previous.memory.difficulty, grade),
             )
-            rating == FsrsRating.AGAIN -> {
-                val difficulty = nextDifficulty(previous.memory.difficulty, grade)
-                MemoryState(
-                    forgettingStability(difficulty, previous.memory.stability, retrievability(elapsedDays, previous.memory.stability)),
-                    difficulty,
-                )
-            }
             else -> {
-                val difficulty = nextDifficulty(previous.memory.difficulty, grade)
+                val oldDifficulty = previous.memory.difficulty
+                val retrievability = retrievability(elapsedDays, previous.memory.stability)
+                val stability = if (rating == FsrsRating.AGAIN) {
+                    forgettingStability(oldDifficulty, previous.memory.stability, retrievability)
+                } else {
+                    recallStability(oldDifficulty, previous.memory.stability, retrievability, rating)
+                }
                 MemoryState(
-                    recallStability(difficulty, previous.memory.stability, retrievability(elapsedDays, previous.memory.stability), rating),
-                    difficulty,
+                    max(0.001, stability),
+                    nextDifficulty(oldDifficulty, grade),
                 )
             }
         }
@@ -387,18 +388,21 @@ class FsrsScheduler(
         return ScheduleResult(next, interval, due, reviewedAt)
     }
 
+    private fun initialDifficultyRaw(grade: Int) =
+        weights[4] - exp(weights[5] * (grade - 1)) + 1
+
     private fun initialDifficulty(grade: Int) =
-        (weights[4] - exp(weights[5] * (grade - 1)) + 1).coerceIn(1.0, 10.0)
+        initialDifficultyRaw(grade).coerceIn(1.0, 10.0)
 
     private fun nextDifficulty(difficulty: Double, grade: Int): Double {
         val delta = -weights[6] * (grade - 3)
         val damped = difficulty + delta * (10 - difficulty) / 9
-        return (weights[7] * initialDifficulty(4) + (1 - weights[7]) * damped).coerceIn(1.0, 10.0)
+        return (weights[7] * initialDifficultyRaw(4) + (1 - weights[7]) * damped).coerceIn(1.0, 10.0)
     }
 
     private fun sameDayStability(stability: Double, grade: Int): Double {
         val increase = exp(weights[17] * (grade - 3 + weights[18])) * stability.pow(-weights[19])
-        return stability * if (grade >= 2) max(1.0, increase) else increase
+        return max(0.001, stability * if (grade >= 2) max(1.0, increase) else increase)
     }
 
     private fun retrievability(elapsedDays: Double, stability: Double): Double {
@@ -413,9 +417,12 @@ class FsrsScheduler(
             (exp(weights[10] * (1 - retrievability)) - 1) * hardPenalty * easyBonus + 1)
     }
 
-    private fun forgettingStability(difficulty: Double, stability: Double, retrievability: Double) =
-        weights[11] * difficulty.pow(-weights[12]) * ((stability + 1).pow(weights[13]) - 1) *
-            exp(weights[14] * (1 - retrievability))
+    private fun forgettingStability(difficulty: Double, stability: Double, retrievability: Double): Double {
+        val longTerm = weights[11] * difficulty.pow(-weights[12]) *
+            ((stability + 1).pow(weights[13]) - 1) * exp(weights[14] * (1 - retrievability))
+        val shortTerm = stability / exp(weights[17] * weights[18])
+        return min(longTerm, shortTerm)
+    }
 
     private fun nextInterval(stability: Double): Int {
         val factor = 0.9.pow(-1 / weights[20]) - 1
@@ -442,8 +449,8 @@ Write this exact fixture file, then add a parameterized test that reads each row
 ```csv
 case,previous_stability,previous_difficulty,elapsed_days,rating,expected_stability,expected_difficulty,expected_interval_days
 new_good,,,0,GOOD,2.3065,2.118103970459015,2
-review_good,2.3065,2.118103970459015,2,GOOD,10.964332335820703,2.1169858664885557,11
-review_again,2.3065,2.118103970459015,2,AGAIN,0.5626585100996504,7.40027437198288,0
+review_good,2.3065,2.118103970459015,2,GOOD,10.964332335820703,2.1112142357853942,11
+review_again,2.3065,2.118103970459015,2,AGAIN,0.6075801062519337,7.3945027412797177,0
 ```
 
 The test constructs `reviewedAt` at `2026-10-25T12:00:00Z`; for nonblank prior state it sets `lastReviewAt = reviewedAt.minus(elapsed_days, DAYS)`. This keeps formula refactors tied to independent expected outputs.
