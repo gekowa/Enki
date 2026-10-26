@@ -68,11 +68,16 @@ class ImportHttpServer(
         }
         try {
             val staged = File(stagedPath)
-            val result = runBlocking { upload(staged.inputStream(), staged.length()) }
+            val result = staged.inputStream().use { input ->
+                runBlocking { upload(input, staged.length()) }
+            }
             return when (result) {
                 is ImportResult.Success -> summaryPage(result.summary)
                 is ImportResult.Failure -> failurePage(result.errors)
             }
+        } catch (e: Exception) {
+            // SQLite/IO/IllegalState alike: static page, no exception text or paths leak.
+            return errorPage(Response.Status.INTERNAL_ERROR, "导入服务出错，请重试")
         } finally {
             uploadInFlight.set(false)
         }

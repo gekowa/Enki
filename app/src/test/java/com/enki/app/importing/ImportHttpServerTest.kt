@@ -140,6 +140,28 @@ class ImportHttpServerTest {
         assertThat(reply.body).doesNotContain("<script>")
     }
 
+    @Test fun importerExceptionReturnsStatic500PageAndReleasesUploadLock() {
+        var calls = 0
+        startServer { _, _ ->
+            if (calls++ == 0) {
+                throw IllegalStateException("boom /tmp/secret.sqlite")
+            }
+            ImportResult.Success(ImportSummary(1, 0, 0, 2))
+        }
+
+        val failed = postCsv("words.csv", "x".toByteArray())
+
+        assertThat(failed.status).isEqualTo(500)
+        assertThat(failed.body).contains("导入服务出错")
+        assertThat(failed.body).doesNotContain("boom")
+        assertThat(failed.body).doesNotContain("/tmp/")
+        assertThat(failed.body).doesNotContain("sqlite")
+
+        val retry = postCsv("words.csv", "x".toByteArray()) // guard must be released
+        assertThat(retry.status).isEqualTo(200)
+        assertThat(retry.body).contains("导入完成")
+    }
+
     @Test fun secondConcurrentUploadIsRejectedWhileFirstIsInFlight() {
         val firstEntered = CountDownLatch(1)
         val releaseFirst = CountDownLatch(1)
