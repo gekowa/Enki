@@ -12,6 +12,7 @@ import com.enki.app.study.SelfAssessment
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -39,6 +40,7 @@ class StudyViewModelTest {
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
     private val today = LocalDate.now(clock)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Before fun setUp() {
         database = EnkiDatabase.inMemory(ApplicationProvider.getApplicationContext())
         repository = StudyRepository(
@@ -49,6 +51,7 @@ class StudyViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @After fun tearDown() {
         Dispatchers.resetMain()
         database.close()

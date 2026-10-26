@@ -59,7 +59,7 @@ class FsrsDefaultFixturesTest(
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")
         fun rows(): List<Array<Any?>> =
-            javaClass.getResourceAsStream("/fsrs6-default-fixtures.csv")!!.bufferedReader().readLines()
+            FsrsDefaultFixturesTest::class.java.getResourceAsStream("/fsrs6-default-fixtures.csv")!!.bufferedReader().readLines()
                 .filter { it.isNotBlank() && !it.startsWith("case,") }
                 .map { line -> line.split(",") }
                 .map { f ->

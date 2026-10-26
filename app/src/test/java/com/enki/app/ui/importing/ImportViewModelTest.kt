@@ -14,6 +14,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -32,12 +33,14 @@ class ImportViewModelTest {
     private lateinit var importer: CsvImporter
     private val viewModels = mutableListOf<ImportViewModel>()
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Before fun setUp() {
         database = EnkiDatabase.inMemory(ApplicationProvider.getApplicationContext())
         importer = CsvImporter(WordRepository(database), createTempDirectory().toFile())
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @After fun tearDown() {
         viewModels.forEach(ImportViewModel::stopListening)
         Dispatchers.resetMain()

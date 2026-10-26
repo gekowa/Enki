@@ -20,6 +20,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -44,6 +45,7 @@ class HomeViewModelTest {
     private val correct = ReviewAnswer(SelfAssessment.KNOWN, partOfSpeechCorrect = true, meaningCorrect = true)
     private val wrong = ReviewAnswer(SelfAssessment.UNKNOWN, partOfSpeechCorrect = null, meaningCorrect = null)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Before fun setUp() {
         database = EnkiDatabase.inMemory(ApplicationProvider.getApplicationContext())
         settings = SettingsRepository(ApplicationProvider.getApplicationContext())
@@ -52,6 +54,7 @@ class HomeViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @After fun tearDown() {
         Dispatchers.resetMain()
         database.close()
