@@ -2,4 +2,15 @@
 <resources>
     <string name="app_name">Enki</string>
     <string name="home_placeholder">Enki</string>
+    <string name="study_assessment_unknown">不认识</string>
+    <string name="study_assessment_fuzzy">模糊</string>
+    <string name="study_assessment_known">认识</string>
+    <string name="study_continue">下一张</string>
+    <string name="study_complete">学习完成</string>
+    <string name="study_part_of_speech">词性</string>
+    <string name="study_meaning">释义</string>
+    <string name="study_verdict_correct">✓</string>
+    <string name="study_verdict_wrong">✗</string>
+    <string name="study_verdict_unanswered">—</string>
+    <string name="study_verdict_format">%1$s：%2$s</string>
 </resources>

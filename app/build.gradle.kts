@@ -48,4 +48,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.espresso.core)
     androidTestImplementation(libs.room.testing)
+    androidTestImplementation(libs.truth)
+    androidTestImplementation(libs.fragment.testing)
 }
