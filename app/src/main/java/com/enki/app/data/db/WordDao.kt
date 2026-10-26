@@ -22,4 +22,7 @@ interface WordDao {
 
     @Query("SELECT COUNT(*) FROM word_entries")
     suspend fun count(): Int
+
+    @Query("SELECT * FROM word_entries WHERE id = :id")
+    suspend fun word(id: Long): WordEntryEntity?
 }
