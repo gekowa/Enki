@@ -50,9 +50,11 @@ class StudyFragmentTest {
     @Test fun hostActivityLocksPortrait() {
         // The only real portrait guarantee: MainActivity (which hosts the nav graph
         // containing the study screen) pins its requested orientation.
-        ActivityScenario.launch(MainActivity::class.java).onActivity { activity ->
-            assertThat(activity.requestedOrientation)
-                .isEqualTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertThat(activity.requestedOrientation)
+                    .isEqualTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
+            }
         }
     }
 
