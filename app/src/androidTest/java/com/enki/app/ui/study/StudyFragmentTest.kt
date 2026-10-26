@@ -88,8 +88,11 @@ class StudyFragmentTest {
                 assertThat(ViewCompat.getStateDescription(button))
                     .isEqualTo(activity.getString(R.string.study_meaning_locked))
                 assertThat(button.contentDescription).isEqualTo(button.text.toString())
-                assertThat(button.width)
-                    .isEqualTo(meaningGroup.width - meaningGroup.paddingLeft - meaningGroup.paddingRight)
+                val params = button.layoutParams as LinearLayout.LayoutParams
+                assertThat(button.width).isEqualTo(
+                    meaningGroup.width - meaningGroup.paddingLeft - meaningGroup.paddingRight -
+                        params.leftMargin - params.rightMargin,
+                )
                 assertThat(button.measuredHeight >= dp(activity, 48)).isTrue()
             }
         }
@@ -170,7 +173,7 @@ class StudyFragmentTest {
             try {
                 onView(withId(id)).check(matches(isDisplayed()))
                 return
-            } catch (e: Exception) {
+            } catch (_: Throwable) { // Espresso failures are AssertionError, not Exception
                 Thread.sleep(100)
             }
         }

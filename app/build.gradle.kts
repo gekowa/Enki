@@ -51,4 +51,5 @@ dependencies {
     androidTestImplementation(libs.room.testing)
     androidTestImplementation(libs.truth)
     androidTestImplementation(libs.fragment.testing)
+    debugImplementation(libs.fragment.testing.manifest)
 }
