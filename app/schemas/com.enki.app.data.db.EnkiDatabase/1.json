@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "b6ff606208c4f90b8f6845fd84b3f2ea",
+    "identityHash": "370626d904f26f1e9b327ae7d058a3ad",
     "entities": [
       {
         "tableName": "word_entries",
@@ -177,7 +177,7 @@
       },
       {
         "tableName": "review_logs",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `cardId` INTEGER NOT NULL, `sessionId` INTEGER, `rating` TEXT NOT NULL, `reviewedAt` INTEGER NOT NULL, `stability` REAL NOT NULL, `difficulty` REAL NOT NULL, `scheduledIntervalDays` INTEGER NOT NULL, FOREIGN KEY(`cardId`) REFERENCES `study_cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `cardId` INTEGER NOT NULL, `sessionId` INTEGER, `rating` TEXT NOT NULL, `selfAssessment` TEXT NOT NULL, `partOfSpeechCorrect` INTEGER, `meaningCorrect` INTEGER, `reviewedAt` INTEGER NOT NULL, `preStability` REAL, `preDifficulty` REAL, `preDueAt` INTEGER NOT NULL, `stability` REAL NOT NULL, `difficulty` REAL NOT NULL, `dueAt` INTEGER NOT NULL, `scheduledIntervalDays` INTEGER NOT NULL, FOREIGN KEY(`cardId`) REFERENCES `study_cards`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "id",
@@ -203,8 +203,40 @@
             "notNull": true
           },
           {
+            "fieldPath": "selfAssessment",
+            "columnName": "selfAssessment",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "partOfSpeechCorrect",
+            "columnName": "partOfSpeechCorrect",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "meaningCorrect",
+            "columnName": "meaningCorrect",
+            "affinity": "INTEGER"
+          },
+          {
             "fieldPath": "reviewedAt",
             "columnName": "reviewedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "preStability",
+            "columnName": "preStability",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "preDifficulty",
+            "columnName": "preDifficulty",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "preDueAt",
+            "columnName": "preDueAt",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -218,6 +250,12 @@
             "fieldPath": "difficulty",
             "columnName": "difficulty",
             "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dueAt",
+            "columnName": "dueAt",
+            "affinity": "INTEGER",
             "notNull": true
           },
           {
@@ -537,7 +575,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'b6ff606208c4f90b8f6845fd84b3f2ea')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '370626d904f26f1e9b327ae7d058a3ad')"
     ]
   }
 }

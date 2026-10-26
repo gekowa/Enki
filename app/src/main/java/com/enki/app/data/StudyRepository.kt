@@ -183,9 +183,16 @@ class StudyRepository(
                 cardId = card.id,
                 sessionId = item.sessionId,
                 rating = decision.rating,
+                selfAssessment = answer.assessment,
+                partOfSpeechCorrect = answer.partOfSpeechCorrect,
+                meaningCorrect = answer.meaningCorrect,
                 reviewedAt = reviewedAt.toEpochMilli(),
+                preStability = card.stability,
+                preDifficulty = card.difficulty,
+                preDueAt = card.dueAt,
                 stability = scheduled.state.stability,
                 difficulty = scheduled.state.difficulty,
+                dueAt = scheduled.dueAt.toEpochMilli(),
                 scheduledIntervalDays = scheduled.intervalDays,
             ),
         )
@@ -195,8 +202,11 @@ class StudyRepository(
                 firstScore = if (countsForScore) decision.firstScore else null,
             ),
         )
-        if (countsForScore && studyDao.incompleteItemCount(item.sessionId) == 0) {
-            settleCompletedSession(item.sessionId, reviewedAt.toEpochMilli())
+        if (studyDao.incompleteItemCount(item.sessionId) == 0) {
+            studyDao.completeSession(item.sessionId, reviewedAt.toEpochMilli())
+            if (countsForScore) {
+                settleCompletedSession(item.sessionId, reviewedAt.toEpochMilli())
+            }
         }
         SubmissionResult.Feedback(
             answer = item.answer,

@@ -48,8 +48,29 @@ class ImportHttpServer(
         """.trimIndent(),
     )
 
+    /**
+     * Rejects the request at the trust boundary, before [parseBody] can spool the body to a
+     * temp file: chunked or missing/invalid Content-Length is refused outright, and a declared
+     * length above [CsvImporter.MAX_UPLOAD_BYTES] plus multipart framing never reaches the
+     * disk. The staged file is still size-checked by the importer itself.
+     */
+    private fun enforceUploadLength(session: IHTTPSession): Response? {
+        if (session.headers.containsKey("transfer-encoding")) {
+            return errorPage(Response.Status.BAD_REQUEST, "不支持分段传输，请直接上传完整文件")
+        }
+        val declared = session.headers["content-length"]
+            ?: return errorPage(Response.Status.LENGTH_REQUIRED, "缺少 Content-Length，无法接收上传")
+        val contentLength = declared.toLongOrNull()
+            ?: return errorPage(Response.Status.BAD_REQUEST, "Content-Length 无效")
+        if (contentLength > CsvImporter.MAX_UPLOAD_BYTES + MULTIPART_OVERHEAD_BYTES) {
+            return errorPage(Response.Status.PAYLOAD_TOO_LARGE, "文件超过 20 MiB 上限")
+        }
+        return null
+    }
+
     /** Parses multipart body into a NanoHTTPD temp file, then streams it into [upload]. */
     private fun receiveUpload(session: IHTTPSession): Response {
+        enforceUploadLength(session)?.let { return it }
         val files = HashMap<String, String>()
         try {
             session.parseBody(files)
@@ -150,5 +171,10 @@ class ImportHttpServer(
                 else -> append(char)
             }
         }
+    }
+
+    companion object {
+        /** Multipart framing (boundaries, part headers) allowed above [CsvImporter.MAX_UPLOAD_BYTES]. */
+        const val MULTIPART_OVERHEAD_BYTES: Long = 64L * 1024
     }
 }

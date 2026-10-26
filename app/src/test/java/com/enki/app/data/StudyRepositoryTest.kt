@@ -179,10 +179,37 @@ class StudyRepositoryTest {
         assertThat(replaced.items.map { it.countsForScore }).containsExactly(false, false, false)
     }
 
+    @Test fun drainedExtraSessionIsCompletedBySubmitAndReplacedWithFreshSnapshot() = runTest {
+        importWords(3)
+        makeDue(card(wordId = 1, Direction.SIDE_1_TO_SIDE_2).id)
+        makeDue(card(wordId = 2, Direction.SIDE_1_TO_SIDE_2).id)
+        val first = repository.openOrCreateExtraSession(today, now = now) as OpenSessionResult.Opened
+
+        // Production path only: answering every item must mark the session complete.
+        val reviewedAt = now.plusSeconds(30)
+        first.items.forEach { item ->
+            repository.submitExtraAnswer(item.id, ReviewAnswer(SelfAssessment.UNKNOWN, null, null), reviewedAt)
+        }
+        assertThat(studyDao.session(first.sessionId)!!.completedAt).isEqualTo(reviewedAt.toEpochMilli())
+
+        // Ten minutes later the same cards are due again plus a new one: the drained session
+        // must be replaced by a fresh snapshot instead of reopening with zero incomplete items.
+        first.items.forEach { makeDue(it.cardId) }
+        makeDue(card(wordId = 3, Direction.SIDE_1_TO_SIDE_2).id)
+        val second = repository.openOrCreateExtraSession(today, now = reviewedAt) as OpenSessionResult.Opened
+
+        assertThat(second.sessionId).isEqualTo(first.sessionId)
+        assertThat(second.items.map { it.cardId }).hasSize(3)
+        assertThat(second.items.map { it.cardId })
+            .containsExactly(first.items[0].cardId, first.items[1].cardId, card(wordId = 3, Direction.SIDE_1_TO_SIDE_2).id)
+        assertThat(repository.currentItem(second.sessionId)).isNotNull()
+    }
+
     @Test fun firstAttemptSchedulesFromPriorStateAndAdvancesPosition() = runTest {
         importWords(2)
         val priorCard = card(wordId = 1, Direction.SIDE_1_TO_SIDE_2)
         makeDue(priorCard.id)
+        val priorDueAt = studyDao.card(priorCard.id).dueAt
         val opened = repository.openOrCreateSession(today, target = 2, now = now) as OpenSessionResult.Opened
         val reviewedAt = now.plusSeconds(30)
 
@@ -214,9 +241,16 @@ class StudyRepositoryTest {
         val log = studyDao.logsForCard(priorCard.id).single()
         assertThat(log.sessionId).isEqualTo(opened.sessionId)
         assertThat(log.rating).isEqualTo(FsrsRating.AGAIN)
+        assertThat(log.selfAssessment).isEqualTo(SelfAssessment.UNKNOWN)
+        assertThat(log.partOfSpeechCorrect).isNull() // UNKNOWN carries no objective correctness
+        assertThat(log.meaningCorrect).isNull()
         assertThat(log.reviewedAt).isEqualTo(reviewedAt.toEpochMilli())
+        assertThat(log.preStability).isEqualTo(5.0)
+        assertThat(log.preDifficulty).isEqualTo(5.0)
+        assertThat(log.preDueAt).isEqualTo(priorDueAt)
         assertThat(log.stability).isEqualTo(expected.state.stability)
         assertThat(log.difficulty).isEqualTo(expected.state.difficulty)
+        assertThat(log.dueAt).isEqualTo(expected.dueAt.toEpochMilli())
         assertThat(log.scheduledIntervalDays).isEqualTo(expected.intervalDays)
 
         val item = studyDao.item(opened.items[0].id)
@@ -241,6 +275,14 @@ class StudyRepositoryTest {
         assertThat(freshCard.lapses).isEqualTo(0)
         assertThat(studyDao.item(opened.items[1].id).firstScore).isEqualTo(1)
         assertThat(repository.currentItem(opened.sessionId)).isNull()
+
+        val freshLog = studyDao.logsForCard(opened.items[1].cardId).single()
+        assertThat(freshLog.selfAssessment).isEqualTo(SelfAssessment.KNOWN)
+        assertThat(freshLog.partOfSpeechCorrect).isTrue()
+        assertThat(freshLog.meaningCorrect).isTrue()
+        assertThat(freshLog.preStability).isNull() // first review: no prior FSRS state
+        assertThat(freshLog.preDifficulty).isNull()
+        assertThat(freshLog.dueAt).isEqualTo(freshExpected.dueAt.toEpochMilli())
     }
 
     @Test fun duplicateFirstAttemptNeverLogsOrScoresTwice() = runTest {
@@ -298,6 +340,9 @@ class StudyRepositoryTest {
         val log = studyDao.logsForCard(dueCard.id).single()
         assertThat(log.sessionId).isEqualTo(extra.sessionId)
         assertThat(log.rating).isEqualTo(FsrsRating.AGAIN)
+        assertThat(log.selfAssessment).isEqualTo(SelfAssessment.KNOWN)
+        assertThat(log.partOfSpeechCorrect).isFalse()
+        assertThat(log.meaningCorrect).isTrue()
 
         val extraItemAfter = studyDao.item(extraItem.id)
         assertThat(extraItemAfter.completedAt).isEqualTo(extraReviewedAt.toEpochMilli())

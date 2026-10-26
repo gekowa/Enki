@@ -8,6 +8,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.Socket
 import java.net.URL
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -102,13 +103,110 @@ class ImportHttpServerTest {
             body = multipart(Part("comment", filename = null, content = "hi".toByteArray())),
             contentType = multipartContentType(),
         )
-        val emptyBody = request("POST", "/upload")
+        // Zero-length body via raw socket: HttpURLConnection omits Content-Length for body-less POSTs,
+        // which now takes the 411 path instead, so determinism requires explicit headers here.
+        val emptyBody = rawRequest(
+            "POST /upload HTTP/1.1\r\nHost: 127.0.0.1\r\n" +
+                "Content-Type: ${multipartContentType()}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        )
 
         assertThat(plainField.status).isEqualTo(400)
         assertThat(emptyBody.status).isEqualTo(400)
         assertThat(invoked.get()).isEqualTo(0)
         assertThat(plainField.body).contains("文件")
         assertThat(plainField.body).doesNotContain("NanoHTTPD") // never leak temp-file paths
+    }
+
+    @Test fun postUploadWithoutContentLengthIsRejected411WithoutParsing() {
+        val invoked = AtomicInteger()
+        startServer { _, _ ->
+            invoked.incrementAndGet()
+            ImportResult.Success(ImportSummary(0, 0, 0, 0))
+        }
+
+        // No Content-Length and no body: the server must refuse before ever waiting for a body.
+        val reply = rawRequest(
+            "POST /upload HTTP/1.1\r\nHost: 127.0.0.1\r\n" +
+                "Content-Type: ${multipartContentType()}\r\nConnection: close\r\n\r\n",
+        )
+
+        assertThat(reply.status).isEqualTo(411)
+        assertThat(invoked.get()).isEqualTo(0)
+        assertThat(reply.body).contains("上传失败")
+    }
+
+    @Test fun postUploadWithChunkedBodyIsRejected400() {
+        val invoked = AtomicInteger()
+        startServer { _, _ ->
+            invoked.incrementAndGet()
+            ImportResult.Success(ImportSummary(0, 0, 0, 0))
+        }
+
+        val reply = rawRequest(
+            "POST /upload HTTP/1.1\r\nHost: 127.0.0.1\r\n" +
+                "Content-Type: ${multipartContentType()}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+        )
+
+        assertThat(reply.status).isEqualTo(400)
+        assertThat(invoked.get()).isEqualTo(0)
+    }
+
+    @Test fun postUploadWithInvalidContentLengthIsRejected400() {
+        val invoked = AtomicInteger()
+        startServer { _, _ ->
+            invoked.incrementAndGet()
+            ImportResult.Success(ImportSummary(0, 0, 0, 0))
+        }
+
+        val reply = rawRequest(
+            "POST /upload HTTP/1.1\r\nHost: 127.0.0.1\r\n" +
+                "Content-Type: ${multipartContentType()}\r\nContent-Length: 12x7\r\nConnection: close\r\n\r\n",
+        )
+
+        assertThat(reply.status).isEqualTo(400)
+        assertThat(invoked.get()).isEqualTo(0)
+    }
+
+    @Test fun postUploadDeclaringOverLimitContentLengthIsRejected413WithoutSpooling() {
+        val invoked = AtomicInteger()
+        startServer { _, _ ->
+            invoked.incrementAndGet()
+            ImportResult.Success(ImportSummary(0, 0, 0, 0))
+        }
+
+        // Declared size over the cap, body never written: any parseBody-before-check implementation
+        // would block waiting for the declared bytes and time out instead of answering instantly.
+        val oversize = CsvImporter.MAX_UPLOAD_BYTES + ImportHttpServer.MULTIPART_OVERHEAD_BYTES + 1
+        val reply = rawRequest(
+            "POST /upload HTTP/1.1\r\nHost: 127.0.0.1\r\n" +
+                "Content-Type: ${multipartContentType()}\r\nContent-Length: $oversize\r\nConnection: close\r\n\r\n",
+        )
+
+        assertThat(reply.status).isEqualTo(413)
+        assertThat(invoked.get()).isEqualTo(0)
+    }
+
+    @Test fun postUploadAtExactlyTheRequestCapReachesTheImporter() {
+        val invoked = AtomicInteger()
+        var receivedLength = -1L
+        startServer { _, length ->
+            invoked.incrementAndGet()
+            receivedLength = length
+            ImportResult.Success(ImportSummary(0, 0, 0, 0))
+        }
+
+        // Content-Length covers content plus the multipart envelope; size the file so the
+        // declared total lands exactly on the cap.
+        val cap = (CsvImporter.MAX_UPLOAD_BYTES + ImportHttpServer.MULTIPART_OVERHEAD_BYTES).toInt()
+        val envelope = csvUpload("words.csv", ByteArray(0)).size
+        val contentSize = cap - envelope
+        val reply = postCsv("words.csv", ByteArray(contentSize))
+
+        // The request cap is a gate, not the file cap: the staged file still lands in the
+        // importer, where CsvImporter's own 20 MiB enforcement applies.
+        assertThat(invoked.get()).isEqualTo(1)
+        assertThat(receivedLength).isEqualTo(contentSize.toLong())
+        assertThat(reply.status).isEqualTo(200)
     }
 
     @Test fun postUploadRejectsNonCsvExtension() {
@@ -221,6 +319,57 @@ class ImportHttpServerTest {
         val type = conn.getHeaderField("Content-Type")
         conn.disconnect()
         return Reply(status, type, text)
+    }
+
+    /** Sends a hand-written request head (no body) and reads one full response. */
+    private fun rawRequest(head: String): Reply {
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 10_000
+            socket.getOutputStream().apply {
+                write(head.toByteArray(Charsets.UTF_8))
+                flush()
+            }
+            val input = socket.getInputStream()
+            val statusLine = readRawLine(input)
+            val status = statusLine.split(" ").getOrNull(1)?.toInt()
+                ?: error("malformed status line: $statusLine")
+            var contentType: String? = null
+            var contentLength = -1L
+            while (true) {
+                val line = readRawLine(input)
+                if (line.isEmpty()) break
+                val name = line.substringBefore(':').trim().lowercase()
+                val value = line.substringAfter(':').trim()
+                when (name) {
+                    "content-type" -> contentType = value
+                    "content-length" -> contentLength = value.toLong()
+                }
+            }
+            val body = if (contentLength >= 0) {
+                val bytes = ByteArray(contentLength.toInt())
+                var read = 0
+                while (read < bytes.size) {
+                    val n = input.read(bytes, read, bytes.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+                String(bytes, 0, read, Charsets.UTF_8)
+            } else {
+                ""
+            }
+            return Reply(status!!, contentType, body)
+        }
+    }
+
+    private fun readRawLine(input: InputStream): String {
+        val sb = StringBuilder()
+        while (true) {
+            val b = input.read()
+            if (b < 0) break
+            if (b == '\n'.code) break
+            if (b != '\r'.code) sb.append(b.toChar())
+        }
+        return sb.toString()
     }
 
     private data class Part(val name: String, val filename: String?, val content: ByteArray)
