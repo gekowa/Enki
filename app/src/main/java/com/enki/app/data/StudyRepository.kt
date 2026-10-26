@@ -1,21 +1,24 @@
 package com.enki.app.data
 
 import androidx.room.withTransaction
+import com.enki.app.data.db.DailyResultEntity
 import com.enki.app.data.db.DailySessionEntity
 import com.enki.app.data.db.DailySessionItemEntity
 import com.enki.app.data.db.EnkiDatabase
-import com.enki.app.data.db.ReviewLogEntity
 import com.enki.app.data.db.SessionKind
 import com.enki.app.data.db.StudyCardEntity
 import com.enki.app.data.db.StudyDao
+import com.enki.app.data.db.ReviewLogEntity
 import com.enki.app.scheduler.FsrsCardState
 import com.enki.app.scheduler.FsrsRating
 import com.enki.app.scheduler.FsrsScheduler
 import com.enki.app.scheduler.MemoryState
+import com.enki.app.settings.SettingsRepository
 import com.enki.app.study.CardCandidate
 import com.enki.app.study.DailyPlanner
 import com.enki.app.study.OptionBuilder
 import com.enki.app.study.ReviewAnswer
+import com.enki.app.study.ScoreCalculator
 import com.enki.app.study.toDecision
 import java.time.Clock
 import java.time.Instant
@@ -46,9 +49,11 @@ class StudyRepository(
     private val planner: DailyPlanner = DailyPlanner(),
     private val optionBuilder: OptionBuilder = OptionBuilder(),
     private val scheduler: FsrsScheduler = FsrsScheduler(),
+    private val settings: SettingsRepository,
     private val studyDao: StudyDao = database.studyDao(),
 ) {
     private val wordDao = database.wordDao()
+    private val historyDao = database.historyDao()
 
     /** Same-day calls always return the existing planned session, completed or not. */
     suspend fun openOrCreateSession(
@@ -154,6 +159,9 @@ class StudyRepository(
                 firstScore = if (countsForScore) decision.firstScore else null,
             ),
         )
+        if (countsForScore && studyDao.incompleteItemCount(item.sessionId) == 0) {
+            settleCompletedSession(item.sessionId, reviewedAt.toEpochMilli())
+        }
         SubmissionResult.Feedback(
             answer = item.answer,
             partOfSpeech = item.partOfSpeech,
@@ -161,6 +169,37 @@ class StudyRepository(
             partOfSpeechCorrect = answer.partOfSpeechCorrect,
             meaningCorrect = answer.meaningCorrect,
         )
+    }
+
+    /**
+     * Runs inside the submit transaction once the last planned item completes. Settlement reads a
+     * snapshot of the current thresholds, is keyed by the session's frozen local date (immune to
+     * later clock/zone changes), and is idempotent: an existing result is returned untouched, and
+     * the unique local-date index (INSERT ABORT) backs that guarantee.
+     */
+    private suspend fun settleCompletedSession(sessionId: Long, createdAt: Long): DailyResultEntity {
+        val session = studyDao.session(sessionId) ?: error("session $sessionId vanished mid-transaction")
+        historyDao.byDate(session.localDate)?.let { return it }
+        val items = studyDao.itemsFor(sessionId)
+        val correct = items.count { it.firstScore == 1 }
+        val thresholds = settings.thresholds()
+        val calculator = ScoreCalculator(thresholds)
+        val percentage = calculator.percentage(correct, items.size)
+        historyDao.insert(
+            DailyResultEntity(
+                localDate = session.localDate,
+                correctCount = correct,
+                plannedCount = items.size,
+                percentage = percentage,
+                stars = calculator.stars(percentage),
+                twoStarThreshold = thresholds.two,
+                threeStarThreshold = thresholds.three,
+                fourStarThreshold = thresholds.four,
+                fiveStarThreshold = thresholds.five,
+                createdAt = createdAt,
+            ),
+        )
+        return historyDao.byDate(session.localDate) ?: error("settled result for ${session.localDate} vanished")
     }
 
     private fun StudyCardEntity.priorState(): FsrsCardState? {

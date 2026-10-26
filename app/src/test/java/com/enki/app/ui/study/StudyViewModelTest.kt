@@ -6,6 +6,7 @@ import com.enki.app.data.ValidatedWordRow
 import com.enki.app.data.WordRepository
 import com.enki.app.data.db.EnkiDatabase
 import com.enki.app.data.db.SessionKind
+import com.enki.app.settings.SettingsRepository
 import com.enki.app.study.ReviewAnswer
 import com.enki.app.study.SelfAssessment
 import com.google.common.truth.Truth.assertThat
@@ -40,7 +41,11 @@ class StudyViewModelTest {
 
     @Before fun setUp() {
         database = EnkiDatabase.inMemory(ApplicationProvider.getApplicationContext())
-        repository = StudyRepository(database, clock)
+        repository = StudyRepository(
+            database,
+            clock,
+            settings = SettingsRepository(ApplicationProvider.getApplicationContext()),
+        )
         Dispatchers.setMain(UnconfinedTestDispatcher())
     }
 

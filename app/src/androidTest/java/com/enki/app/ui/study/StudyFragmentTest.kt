@@ -4,6 +4,7 @@ import android.content.pm.ActivityInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.enki.app.data.HistoryRepository
 import androidx.core.view.ViewCompat
 import androidx.fragment.app.FragmentFactory
 import androidx.fragment.app.testing.FragmentScenario
@@ -20,6 +21,7 @@ import com.enki.app.R
 import com.enki.app.data.StudyRepository
 import com.enki.app.data.ValidatedWordRow
 import com.enki.app.data.WordRepository
+import com.enki.app.settings.SettingsRepository
 import com.enki.app.data.db.EnkiDatabase
 import com.enki.app.ui.common.EnkiViewModelFactory
 import com.google.common.truth.Truth.assertThat
@@ -125,6 +127,9 @@ class StudyFragmentTest {
     private lateinit var scenario: FragmentScenario<StudyFragment>
 
     private fun launchStudy(): FragmentScenario<StudyFragment> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val settings = SettingsRepository(context)
+        val study = StudyRepository(database, clock, settings = settings)
         scenario = FragmentScenario.launchInContainer(
             StudyFragment::class.java,
             null,
@@ -132,7 +137,7 @@ class StudyFragmentTest {
             object : FragmentFactory() {
                 override fun instantiate(classLoader: ClassLoader, className: String) =
                     StudyFragment().apply {
-                        viewModelFactory = EnkiViewModelFactory(StudyRepository(database, clock))
+                        viewModelFactory = EnkiViewModelFactory(study, settings, HistoryRepository(database))
                     }
             },
         )

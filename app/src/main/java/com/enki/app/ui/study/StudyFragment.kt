@@ -42,7 +42,11 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
 
     private fun defaultFactory(): ViewModelProvider.Factory {
         val container = (requireActivity().application as EnkiApplication).appContainer
-        return EnkiViewModelFactory(container.studyRepository)
+        return EnkiViewModelFactory(
+            container.studyRepository,
+            container.settingsRepository,
+            container.historyRepository,
+        )
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

@@ -15,4 +15,24 @@
     <string name="study_state_selected">已选中</string>
     <string name="study_meaning_locked">请先选择词性</string>
     <string name="study_verdict_format">%1$s：%2$s</string>
+    <string name="settings_title">设置</string>
+    <string name="settings_daily_target_hint">每日目标（张）</string>
+    <string name="settings_thresholds_label">星级阈值（百分比）</string>
+    <string name="settings_two_star_hint">两星阈值（%）</string>
+    <string name="settings_three_star_hint">三星阈值（%）</string>
+    <string name="settings_four_star_hint">四星阈值（%）</string>
+    <string name="settings_five_star_hint">五星阈值（%）</string>
+    <string name="settings_save">保存</string>
+    <string name="settings_saved">已保存</string>
+    <string name="settings_import">CSV 导入</string>
+    <string name="settings_error_number">请输入有效数字</string>
+    <string name="settings_error_positive">必须大于 0</string>
+    <string name="settings_error_range">需在 0 到 100 之间</string>
+    <string name="settings_error_increasing">四个阈值需严格递增</string>
+    <string name="history_title">学习历史</string>
+    <string name="history_summary_format">近 7 天平均 %1$d%% · 完成 %2$d 天</string>
+    <string name="history_incomplete">未完成</string>
+    <string name="history_score_format">%1$d/%2$d · %3$d%%</string>
+    <string name="history_row_content_completed">%1$s，正确 %2$d 张共 %3$d 张，正确率 %4$d%%，%5$d 星</string>
+    <string name="history_row_content_incomplete">%1$s，未完成</string>
 </resources>

@@ -10,6 +10,7 @@ import com.enki.app.scheduler.FsrsCardState
 import com.enki.app.scheduler.FsrsRating
 import com.enki.app.scheduler.FsrsScheduler
 import com.enki.app.scheduler.MemoryState
+import com.enki.app.settings.SettingsRepository
 import com.enki.app.study.OptionBuilder
 import com.enki.app.study.ReviewAnswer
 import com.enki.app.study.SelfAssessment
@@ -35,6 +36,7 @@ class StudyRepositoryTest {
     private lateinit var wordDao: WordDao
     private lateinit var studyDao: StudyDao
     private lateinit var wordRepository: WordRepository
+    private lateinit var settings: SettingsRepository
     private lateinit var repository: StudyRepository
     private val now = Instant.ofEpochMilli(1_769_472_000_000L)
     private val clock = Clock.fixed(now, ZoneOffset.UTC)
@@ -49,7 +51,8 @@ class StudyRepositoryTest {
         wordDao = database.wordDao()
         studyDao = database.studyDao()
         wordRepository = WordRepository(database)
-        repository = StudyRepository(database, clock)
+        settings = SettingsRepository(ApplicationProvider.getApplicationContext())
+        repository = StudyRepository(database, clock, settings = settings)
     }
 
     @After fun tearDown() {
@@ -309,7 +312,7 @@ class StudyRepositoryTest {
         val opened = repository.openOrCreateSession(today, target = 1, now = now) as OpenSessionResult.Opened
         val item = opened.items.single()
         val cardBefore = studyDao.card(item.cardId)
-        val failing = StudyRepository(database, clock, studyDao = FailingReviewLogDao(studyDao))
+        val failing = StudyRepository(database, clock, settings = settings, studyDao = FailingReviewLogDao(studyDao))
 
         assertThrows(IllegalStateException::class.java) {
             runBlocking { failing.submitFirstAttempt(item.id, ReviewAnswer(SelfAssessment.KNOWN, true, true), now.plusSeconds(30)) }

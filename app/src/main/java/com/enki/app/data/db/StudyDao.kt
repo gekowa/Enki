@@ -44,6 +44,9 @@ interface StudyDao {
     @Query("SELECT * FROM daily_sessions WHERE localDate = :localDate AND kind = :kind LIMIT 1")
     suspend fun sessionFor(localDate: String, kind: SessionKind): DailySessionEntity?
 
+    @Query("SELECT * FROM daily_sessions WHERE id = :id")
+    suspend fun session(id: Long): DailySessionEntity?
+
     @Query("UPDATE daily_sessions SET completedAt = :completedAt WHERE id = :id")
     suspend fun completeSession(id: Long, completedAt: Long)
 
