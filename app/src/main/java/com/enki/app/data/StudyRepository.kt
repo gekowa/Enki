@@ -4,11 +4,19 @@ import androidx.room.withTransaction
 import com.enki.app.data.db.DailySessionEntity
 import com.enki.app.data.db.DailySessionItemEntity
 import com.enki.app.data.db.EnkiDatabase
+import com.enki.app.data.db.ReviewLogEntity
 import com.enki.app.data.db.SessionKind
 import com.enki.app.data.db.StudyCardEntity
+import com.enki.app.data.db.StudyDao
+import com.enki.app.scheduler.FsrsCardState
+import com.enki.app.scheduler.FsrsRating
+import com.enki.app.scheduler.FsrsScheduler
+import com.enki.app.scheduler.MemoryState
 import com.enki.app.study.CardCandidate
 import com.enki.app.study.DailyPlanner
 import com.enki.app.study.OptionBuilder
+import com.enki.app.study.ReviewAnswer
+import com.enki.app.study.toDecision
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -18,14 +26,28 @@ sealed interface OpenSessionResult {
     data object Empty : OpenSessionResult
 }
 
+sealed interface SubmissionResult {
+    data class Feedback(
+        val answer: String,
+        val partOfSpeech: String,
+        val examples: List<String>,
+        val partOfSpeechCorrect: Boolean?,
+        val meaningCorrect: Boolean?,
+    ) : SubmissionResult
+
+    /** The item was already answered; nothing was rescheduled, logged, or rescored. */
+    data object AlreadyCompleted : SubmissionResult
+}
+
 /** Opens or resumes a day's session. Items are frozen at creation so later imports cannot mutate them. */
 class StudyRepository(
     private val database: EnkiDatabase,
     private val clock: Clock,
     private val planner: DailyPlanner = DailyPlanner(),
     private val optionBuilder: OptionBuilder = OptionBuilder(),
+    private val scheduler: FsrsScheduler = FsrsScheduler(),
+    private val studyDao: StudyDao = database.studyDao(),
 ) {
-    private val studyDao = database.studyDao()
     private val wordDao = database.wordDao()
 
     /** Same-day calls always return the existing planned session, completed or not. */
@@ -75,6 +97,78 @@ class StudyRepository(
     }
 
     suspend fun currentItem(sessionId: Long): DailySessionItemEntity? = studyDao.firstIncompleteItem(sessionId)
+
+    /** Scores a planned item's frozen first attempt. Exactly once: duplicates change nothing. */
+    suspend fun submitFirstAttempt(
+        itemId: Long,
+        answer: ReviewAnswer,
+        reviewedAt: Instant = clock.instant(),
+    ): SubmissionResult = submitAnswer(itemId, answer, reviewedAt, countsForScore = true)
+
+    /** Extra practice: reschedules FSRS and logs the review, but never scores or settles the day. */
+    suspend fun submitExtraAnswer(
+        itemId: Long,
+        answer: ReviewAnswer,
+        reviewedAt: Instant = clock.instant(),
+    ): SubmissionResult = submitAnswer(itemId, answer, reviewedAt, countsForScore = false)
+
+    private suspend fun submitAnswer(
+        itemId: Long,
+        answer: ReviewAnswer,
+        reviewedAt: Instant,
+        countsForScore: Boolean,
+    ): SubmissionResult = database.withTransaction {
+        val item = studyDao.item(itemId)
+        require(item.countsForScore == countsForScore) {
+            "item $itemId countsForScore=${item.countsForScore}; use the matching submit method"
+        }
+        if (item.completedAt != null) return@withTransaction SubmissionResult.AlreadyCompleted
+
+        val decision = answer.toDecision()
+        val card = studyDao.card(item.cardId)
+        val scheduled = scheduler.schedule(card.priorState(), decision.rating, reviewedAt)
+        studyDao.updateCard(
+            card.copy(
+                stability = scheduled.state.stability,
+                difficulty = scheduled.state.difficulty,
+                dueAt = scheduled.dueAt.toEpochMilli(),
+                lastReviewAt = reviewedAt.toEpochMilli(),
+                repetitions = card.repetitions + 1,
+                lapses = card.lapses + if (decision.rating == FsrsRating.AGAIN) 1 else 0,
+            ),
+        )
+        studyDao.insertReview(
+            ReviewLogEntity(
+                cardId = card.id,
+                sessionId = item.sessionId,
+                rating = decision.rating,
+                reviewedAt = reviewedAt.toEpochMilli(),
+                stability = scheduled.state.stability,
+                difficulty = scheduled.state.difficulty,
+                scheduledIntervalDays = scheduled.intervalDays,
+            ),
+        )
+        studyDao.updateItem(
+            item.copy(
+                completedAt = reviewedAt.toEpochMilli(),
+                firstScore = if (countsForScore) decision.firstScore else null,
+            ),
+        )
+        SubmissionResult.Feedback(
+            answer = item.answer,
+            partOfSpeech = item.partOfSpeech,
+            examples = listOf(item.example1, item.example2, item.example3),
+            partOfSpeechCorrect = answer.partOfSpeechCorrect,
+            meaningCorrect = answer.meaningCorrect,
+        )
+    }
+
+    private fun StudyCardEntity.priorState(): FsrsCardState? {
+        val stability = stability ?: return null
+        val difficulty = difficulty ?: return null
+        val lastReview = lastReviewAt ?: return null
+        return FsrsCardState(MemoryState(stability, difficulty), Instant.ofEpochMilli(lastReview))
+    }
 
     private suspend fun insertSnapshot(sessionId: Long, cards: List<CardCandidate>, countsForScore: Boolean) {
         studyDao.insertItems(

@@ -32,6 +32,9 @@ interface StudyDao {
     @Insert
     suspend fun insertReview(log: ReviewLogEntity): Long
 
+    @Query("SELECT * FROM review_logs WHERE cardId = :cardId ORDER BY id")
+    suspend fun logsForCard(cardId: Long): List<ReviewLogEntity>
+
     @Insert
     suspend fun insertSession(session: DailySessionEntity): Long
 

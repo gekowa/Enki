@@ -2,12 +2,21 @@ package com.enki.app.data
 
 import androidx.test.core.app.ApplicationProvider
 import com.enki.app.data.db.EnkiDatabase
+import com.enki.app.data.db.ReviewLogEntity
 import com.enki.app.data.db.SessionKind
 import com.enki.app.data.db.StudyDao
 import com.enki.app.data.db.WordDao
+import com.enki.app.scheduler.FsrsCardState
+import com.enki.app.scheduler.FsrsRating
+import com.enki.app.scheduler.FsrsScheduler
+import com.enki.app.scheduler.MemoryState
 import com.enki.app.study.OptionBuilder
+import com.enki.app.study.ReviewAnswer
+import com.enki.app.study.SelfAssessment
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertThrows
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -32,6 +41,8 @@ class StudyRepositoryTest {
     private val today = LocalDate.of(2026, 10, 26)
     private val tomorrow = LocalDate.of(2026, 10, 27)
     private val optionBuilder = OptionBuilder()
+    private val scheduler = FsrsScheduler()
+    private val priorReviewAt = now.minus(java.time.Duration.ofDays(2))
 
     @Before fun setUp() {
         database = EnkiDatabase.inMemory(ApplicationProvider.getApplicationContext())
@@ -161,7 +172,175 @@ class StudyRepositoryTest {
         assertThat(replaced.sessionId).isEqualTo(first.sessionId)
         assertThat(replaced.items.map { it.cardId })
             .containsExactly(firstCards[0], firstCards[1], card(wordId = 3, Direction.SIDE_1_TO_SIDE_2).id).inOrder()
+
         assertThat(replaced.items.map { it.countsForScore }).containsExactly(false, false, false)
+    }
+
+    @Test fun firstAttemptSchedulesFromPriorStateAndAdvancesPosition() = runTest {
+        importWords(2)
+        val priorCard = card(wordId = 1, Direction.SIDE_1_TO_SIDE_2)
+        makeDue(priorCard.id)
+        val opened = repository.openOrCreateSession(today, target = 2, now = now) as OpenSessionResult.Opened
+        val reviewedAt = now.plusSeconds(30)
+
+        val feedback = repository.submitFirstAttempt(
+            opened.items[0].id,
+            ReviewAnswer(SelfAssessment.UNKNOWN, null, null),
+            reviewedAt,
+        ) as SubmissionResult.Feedback
+
+        assertThat(feedback.answer).isEqualTo("side2-1")
+        assertThat(feedback.partOfSpeech).isEqualTo("n.")
+        assertThat(feedback.examples).containsExactly("example1-1", "example2-1", "example3-1").inOrder()
+        assertThat(feedback.partOfSpeechCorrect).isNull()
+        assertThat(feedback.meaningCorrect).isNull()
+
+        val expected = scheduler.schedule(
+            FsrsCardState(MemoryState(5.0, 5.0), priorReviewAt),
+            FsrsRating.AGAIN,
+            reviewedAt,
+        )
+        val updated = studyDao.card(priorCard.id)
+        assertThat(updated.stability).isEqualTo(expected.state.stability)
+        assertThat(updated.difficulty).isEqualTo(expected.state.difficulty)
+        assertThat(updated.dueAt).isEqualTo(expected.dueAt.toEpochMilli())
+        assertThat(updated.lastReviewAt).isEqualTo(reviewedAt.toEpochMilli())
+        assertThat(updated.repetitions).isEqualTo(2)
+        assertThat(updated.lapses).isEqualTo(1)
+
+        val log = studyDao.logsForCard(priorCard.id).single()
+        assertThat(log.sessionId).isEqualTo(opened.sessionId)
+        assertThat(log.rating).isEqualTo(FsrsRating.AGAIN)
+        assertThat(log.reviewedAt).isEqualTo(reviewedAt.toEpochMilli())
+        assertThat(log.stability).isEqualTo(expected.state.stability)
+        assertThat(log.difficulty).isEqualTo(expected.state.difficulty)
+        assertThat(log.scheduledIntervalDays).isEqualTo(expected.intervalDays)
+
+        val item = studyDao.item(opened.items[0].id)
+        assertThat(item.completedAt).isEqualTo(reviewedAt.toEpochMilli())
+        assertThat(item.firstScore).isEqualTo(0)
+        assertThat(repository.currentItem(opened.sessionId)).isEqualTo(opened.items[1])
+
+        val good = repository.submitFirstAttempt(
+            opened.items[1].id,
+            ReviewAnswer(SelfAssessment.KNOWN, true, true),
+            reviewedAt,
+        ) as SubmissionResult.Feedback
+        assertThat(good.partOfSpeechCorrect).isTrue()
+        assertThat(good.meaningCorrect).isTrue()
+
+        val freshExpected = scheduler.schedule(null, FsrsRating.GOOD, reviewedAt)
+        val freshCard = studyDao.card(opened.items[1].cardId)
+        assertThat(freshCard.stability).isEqualTo(freshExpected.state.stability)
+        assertThat(freshCard.difficulty).isEqualTo(freshExpected.state.difficulty)
+        assertThat(freshCard.dueAt).isEqualTo(freshExpected.dueAt.toEpochMilli())
+        assertThat(freshCard.repetitions).isEqualTo(1)
+        assertThat(freshCard.lapses).isEqualTo(0)
+        assertThat(studyDao.item(opened.items[1].id).firstScore).isEqualTo(1)
+        assertThat(repository.currentItem(opened.sessionId)).isNull()
+    }
+
+    @Test fun duplicateFirstAttemptNeverLogsOrScoresTwice() = runTest {
+        importWords(1)
+        val opened = repository.openOrCreateSession(today, target = 1, now = now) as OpenSessionResult.Opened
+        val item = opened.items.single()
+        val reviewedAt = now.plusSeconds(30)
+        repository.submitFirstAttempt(item.id, ReviewAnswer(SelfAssessment.KNOWN, true, true), reviewedAt)
+        val cardAfterFirst = studyDao.card(item.cardId)
+        val itemAfterFirst = studyDao.item(item.id)
+
+        val second = repository.submitFirstAttempt(
+            item.id,
+            ReviewAnswer(SelfAssessment.UNKNOWN, null, null),
+            reviewedAt.plusSeconds(60),
+        )
+
+        assertThat(second).isEqualTo(SubmissionResult.AlreadyCompleted)
+        assertThat(studyDao.logsForCard(item.cardId)).hasSize(1)
+        assertThat(studyDao.card(item.cardId)).isEqualTo(cardAfterFirst)
+        assertThat(studyDao.item(item.id)).isEqualTo(itemAfterFirst)
+    }
+
+    @Test fun extraAnswerUpdatesFsrsAndLogButNeverScoreOrDailyResult() = runTest {
+        importWords(2)
+        val planned = repository.openOrCreateSession(today, target = 2, now = now) as OpenSessionResult.Opened
+        val reviewedAt = now.plusSeconds(30)
+        repository.submitFirstAttempt(planned.items[0].id, ReviewAnswer(SelfAssessment.FUZZY, true, true), reviewedAt)
+        val plannedScored = studyDao.item(planned.items[0].id)
+        val plannedPending = studyDao.item(planned.items[1].id)
+
+        val dueCard = card(wordId = 2, Direction.SIDE_1_TO_SIDE_2)
+        makeDue(dueCard.id)
+        val extra = repository.openOrCreateExtraSession(today, now = reviewedAt) as OpenSessionResult.Opened
+        val extraItem = extra.items.single()
+        assertThat(extraItem.countsForScore).isFalse()
+
+        val extraReviewedAt = reviewedAt.plusSeconds(60)
+        val feedback = repository.submitExtraAnswer(
+            extraItem.id,
+            ReviewAnswer(SelfAssessment.KNOWN, false, true),
+            extraReviewedAt,
+        ) as SubmissionResult.Feedback
+        assertThat(feedback.partOfSpeechCorrect).isFalse()
+        assertThat(feedback.meaningCorrect).isTrue()
+
+        val expected = scheduler.schedule(
+            FsrsCardState(MemoryState(5.0, 5.0), priorReviewAt),
+            FsrsRating.AGAIN,
+            extraReviewedAt,
+        )
+        val updated = studyDao.card(dueCard.id)
+        assertThat(updated.stability).isEqualTo(expected.state.stability)
+        assertThat(updated.repetitions).isEqualTo(2)
+        val log = studyDao.logsForCard(dueCard.id).single()
+        assertThat(log.sessionId).isEqualTo(extra.sessionId)
+        assertThat(log.rating).isEqualTo(FsrsRating.AGAIN)
+
+        val extraItemAfter = studyDao.item(extraItem.id)
+        assertThat(extraItemAfter.completedAt).isEqualTo(extraReviewedAt.toEpochMilli())
+        assertThat(extraItemAfter.firstScore).isNull()
+        assertThat(studyDao.item(planned.items[0].id)).isEqualTo(plannedScored)
+        assertThat(studyDao.item(planned.items[1].id)).isEqualTo(plannedPending)
+        assertThat(database.historyDao().byDate(today.toString())).isNull()
+    }
+
+    @Test fun daoFailureAfterCardUpdateRollsBackCardLogAndItem() = runTest {
+        importWords(1)
+        val opened = repository.openOrCreateSession(today, target = 1, now = now) as OpenSessionResult.Opened
+        val item = opened.items.single()
+        val cardBefore = studyDao.card(item.cardId)
+        val failing = StudyRepository(database, clock, studyDao = FailingReviewLogDao(studyDao))
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { failing.submitFirstAttempt(item.id, ReviewAnswer(SelfAssessment.KNOWN, true, true), now.plusSeconds(30)) }
+        }
+
+        assertThat(studyDao.card(item.cardId)).isEqualTo(cardBefore)
+        assertThat(studyDao.logsForCard(item.cardId)).isEmpty()
+        val itemAfter = studyDao.item(item.id)
+        assertThat(itemAfter.completedAt).isNull()
+        assertThat(itemAfter.firstScore).isNull()
+    }
+
+    @Test fun wrongSubmitMethodForItemKindIsRejected() = runTest {
+        importWords(2)
+        val planned = repository.openOrCreateSession(today, target = 1, now = now) as OpenSessionResult.Opened
+        val plannedItem = planned.items.single()
+        makeDue(card(wordId = 2, Direction.SIDE_1_TO_SIDE_2).id)
+        val extra = repository.openOrCreateExtraSession(today, now = now) as OpenSessionResult.Opened
+        val extraItem = extra.items.single()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.submitFirstAttempt(extraItem.id, ReviewAnswer(SelfAssessment.UNKNOWN, null, null), now) }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.submitExtraAnswer(plannedItem.id, ReviewAnswer(SelfAssessment.KNOWN, true, true), now) }
+        }
+
+        assertThat(studyDao.logsForCard(plannedItem.cardId)).isEmpty()
+        assertThat(studyDao.logsForCard(extraItem.cardId)).isEmpty()
+        assertThat(studyDao.item(plannedItem.id).completedAt).isNull()
+        assertThat(studyDao.item(extraItem.id).completedAt).isNull()
     }
 
     private suspend fun importWords(count: Int) {
@@ -185,7 +364,20 @@ class StudyRepositoryTest {
     private suspend fun card(wordId: Long, direction: Direction) =
         studyDao.cardsForWord(wordId).single { it.direction == direction }
 
+    /** Marks a card due with a full prior memory state so scheduling continues from it. */
     private suspend fun makeDue(cardId: Long) {
-        studyDao.updateCard(studyDao.card(cardId).copy(repetitions = 1, dueAt = now.toEpochMilli() - 1_000))
+        studyDao.updateCard(
+            studyDao.card(cardId).copy(
+                repetitions = 1,
+                stability = 5.0,
+                difficulty = 5.0,
+                lastReviewAt = priorReviewAt.toEpochMilli(),
+                dueAt = now.toEpochMilli() - 1_000,
+            ),
+        )
+    }
+
+    private class FailingReviewLogDao(private val base: StudyDao) : StudyDao by base {
+        override suspend fun insertReview(log: ReviewLogEntity): Long = error("forced review-log failure")
     }
 }
