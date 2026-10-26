@@ -24,6 +24,17 @@ import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
 
+/** What today's plan would be if created now; Home renders it without creating anything. */
+data class HomePreview(
+    val plannedCount: Int,
+    val dueCount: Int,
+    val newCount: Int,
+    val extraDueCount: Int,
+)
+
+/** Frozen progress of an existing session: the total it was created with and what is left. */
+data class SessionProgress(val total: Int, val remaining: Int)
+
 sealed interface OpenSessionResult {
     data class Opened(val sessionId: Long, val items: List<DailySessionItemEntity>) : OpenSessionResult
     data object Empty : OpenSessionResult
@@ -100,6 +111,31 @@ class StudyRepository(
         insertSnapshot(sessionId, dueCards.map { it.candidate() }, countsForScore = false)
         OpenSessionResult.Opened(sessionId, studyDao.itemsFor(sessionId))
     }
+
+    /** Live Home preview: what today's plan would be, without creating a session. */
+    suspend fun homePreview(target: Int, now: Instant = clock.instant()): HomePreview {
+        val due = studyDao.dueCards(now.toEpochMilli()).map { it.candidate() }
+        val fresh = studyDao.newCards().map { it.candidate() }
+        val plan = planner.plan(due, fresh, target)
+        return HomePreview(
+            plannedCount = plan.planned.size,
+            dueCount = due.size,
+            newCount = fresh.size,
+            extraDueCount = plan.extraDue.size,
+        )
+    }
+
+    /** Frozen progress of today's PLANNED session: total items and unanswered ones. */
+    suspend fun plannedSessionProgress(localDate: LocalDate): SessionProgress? {
+        val session = studyDao.sessionFor(localDate.toString(), SessionKind.PLANNED) ?: return null
+        return SessionProgress(
+            total = studyDao.itemsFor(session.id).size,
+            remaining = studyDao.incompleteItemCount(session.id),
+        )
+    }
+
+    /** Cards currently due: the extra-practice pool behind the completion screen's suggestion. */
+    suspend fun dueCardCount(now: Instant = clock.instant()): Int = studyDao.dueCards(now.toEpochMilli()).size
 
     suspend fun currentItem(sessionId: Long): DailySessionItemEntity? = studyDao.firstIncompleteItem(sessionId)
 

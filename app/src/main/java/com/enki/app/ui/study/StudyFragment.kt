@@ -4,12 +4,16 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AlertDialog
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavOptions
+import androidx.navigation.fragment.findNavController
 import com.enki.app.EnkiApplication
 import com.enki.app.R
 import com.enki.app.databinding.FragmentStudyBinding
@@ -30,6 +34,9 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
 
     private var binding: FragmentStudyBinding? = null
 
+    /** Completion navigation runs once even if the collector sees Complete again. */
+    private var navigatedOnComplete = false
+
     private val posButtons: List<Button>
         get() = binding!!.let {
             listOf(it.studyPos0, it.studyPos1, it.studyPos2, it.studyPos3)
@@ -46,7 +53,14 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
             container.studyRepository,
             container.settingsRepository,
             container.historyRepository,
+            mode = mode(),
         )
+    }
+
+    /** Navigation argument selecting planned study or non-scoring extra practice. */
+    private fun mode(): StudyMode = when (arguments?.getString(ARG_MODE)) {
+        StudyMode.EXTRA.name -> StudyMode.EXTRA
+        else -> StudyMode.PLANNED
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -64,8 +78,42 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
             button.setOnClickListener { viewModel.onMeaningSelected(button.text.toString()) }
         }
         binding.studyContinue.setOnClickListener { viewModel.onContinue() }
+        requireActivity().onBackPressedDispatcher.addCallback(
+            viewLifecycleOwner,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    askBeforeLeaving()
+                }
+            },
+        )
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.uiState.collect(::render)
+        }
+    }
+
+    /** Back asks before abandoning the screen; the persisted session is kept either way. */
+    private fun askBeforeLeaving() {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.study_exit_title)
+            .setMessage(R.string.study_exit_message)
+            .setPositiveButton(R.string.study_exit_keep) { _, _ -> }
+            .setNegativeButton(R.string.study_exit_leave) { _, _ ->
+                findNavController().popBackStack()
+            }
+            .show()
+    }
+
+    private fun navigateOnComplete() {
+        if (mode() == StudyMode.EXTRA) {
+            findNavController().popBackStack(R.id.homeFragment, false)
+        } else {
+            findNavController().navigate(
+                R.id.completionFragment,
+                null,
+                NavOptions.Builder()
+                    .setPopUpTo(R.id.studyFragment, inclusive = true)
+                    .build(),
+            )
         }
     }
 
@@ -143,7 +191,6 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyAssessmentRow.isVisible = false
                 binding.studyContinue.isVisible = true
             }
-
             StudyUiState.Complete -> {
                 binding.studyProgress.isVisible = false
                 binding.studyPrompt.isVisible = false
@@ -153,6 +200,10 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyMeaningGroup.isVisible = false
                 binding.studyAssessmentRow.isVisible = false
                 binding.studyContinue.isVisible = false
+                if (!navigatedOnComplete) {
+                    navigatedOnComplete = true
+                    navigateOnComplete()
+                }
             }
         }
     }
@@ -184,4 +235,8 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
             },
         ),
     )
+
+    companion object {
+        const val ARG_MODE = "mode"
+    }
 }

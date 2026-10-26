@@ -54,4 +54,22 @@ class HistoryRepository(private val database: EnkiDatabase) {
             completedDays = results.size,
         )
     }
+
+    /** Newest settled result on or before [today]: what the completion screen just earned. */
+    suspend fun latest(today: LocalDate): DailyResultRow? =
+        historyDao.betweenDates(EARLIEST_DATE, today.toString())
+            .lastOrNull()
+            ?.let {
+                DailyResultRow(
+                    localDate = LocalDate.parse(it.localDate),
+                    correctCount = it.correctCount,
+                    plannedCount = it.plannedCount,
+                    percentage = it.percentage,
+                    stars = it.stars,
+                )
+            }
+
+    private companion object {
+        const val EARLIEST_DATE = "0000-01-01"
+    }
 }

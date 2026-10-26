@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Enki</string>
-    <string name="home_placeholder">Enki</string>
     <string name="study_assessment_unknown">不认识</string>
     <string name="study_assessment_fuzzy">模糊</string>
     <string name="study_assessment_known">认识</string>
@@ -15,6 +14,27 @@
     <string name="study_state_selected">已选中</string>
     <string name="study_meaning_locked">请先选择词性</string>
     <string name="study_verdict_format">%1$s：%2$s</string>
+    <string name="study_exit_title">退出学习？</string>
+    <string name="study_exit_message">已完成的作答已保存，稍后可继续。</string>
+    <string name="study_exit_keep">继续学习</string>
+    <string name="study_exit_leave">退出</string>
+    <string name="home_title">Enki</string>
+    <string name="home_target_format">今日目标：%1$d 张卡</string>
+    <string name="home_plan_format">今日计划：%1$d 张卡</string>
+    <string name="home_due_format">到期：%1$d 张卡</string>
+    <string name="home_new_format">新卡：%1$d 张卡</string>
+    <string name="home_extra_format">建议加练：%1$d 张卡</string>
+    <string name="home_empty">今日暂无卡片</string>
+    <string name="home_start">开始学习</string>
+    <string name="home_resume">继续学习</string>
+    <string name="home_done">今日已完成</string>
+    <string name="home_history">学习历史</string>
+    <string name="home_settings">设置</string>
+    <string name="completion_title">今日完成</string>
+    <string name="completion_score_format">正确 %1$d / %2$d 张卡</string>
+    <string name="completion_percent_format">正确率 %1$d%%</string>
+    <string name="completion_extra_format">继续加练 %1$d 张</string>
+    <string name="completion_finish">完成</string>
     <string name="settings_title">设置</string>
     <string name="settings_daily_target_hint">每日目标（张）</string>
     <string name="settings_thresholds_label">星级阈值（百分比）</string>
@@ -35,4 +55,14 @@
     <string name="history_score_format">%1$d/%2$d · %3$d%%</string>
     <string name="history_row_content_completed">%1$s，正确 %2$d 张共 %3$d 张，正确率 %4$d%%，%5$d 星</string>
     <string name="history_row_content_incomplete">%1$s，未完成</string>
+    <string name="import_title">CSV 导入</string>
+    <string name="import_warning">同一局域网内的设备可在当前页面打开期间上传文件。</string>
+    <string name="import_idle">服务未开启</string>
+    <string name="import_start">开始接收</string>
+    <string name="import_stop">停止接收</string>
+    <string name="import_permission_rationale">需要局域网权限才能接收上传</string>
+    <string name="import_denied">已拒绝授权，服务未开启</string>
+    <string name="import_no_lan">未找到局域网地址，请连接 Wi-Fi 后重试</string>
+    <string name="import_stopped">服务已停止</string>
+    <string name="import_result_format">导入完成：新增 %1$d，更新 %2$d，未变化 %3$d，新建卡片 %4$d</string>
 </resources>

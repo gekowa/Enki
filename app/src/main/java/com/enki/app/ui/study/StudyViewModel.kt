@@ -7,6 +7,7 @@ import com.enki.app.data.StudyRepository
 import com.enki.app.data.SubmissionResult
 import com.enki.app.data.db.DailySessionItemEntity
 import com.enki.app.study.ReviewAnswer
+import com.enki.app.settings.SettingsRepository
 import com.enki.app.study.SelfAssessment
 import java.time.Clock
 import java.time.LocalDate
@@ -46,6 +47,7 @@ class StudyViewModel(
     private val repository: StudyRepository,
     private val mode: StudyMode = StudyMode.PLANNED,
     private val clock: Clock = Clock.systemDefaultZone(),
+    private val dailyTarget: () -> Int = { SettingsRepository.DEFAULT_DAILY_TARGET },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<StudyUiState>(StudyUiState.Loading)
@@ -66,7 +68,7 @@ class StudyViewModel(
         viewModelScope.launch {
             val today = LocalDate.now(clock)
             val opened = when (mode) {
-                StudyMode.PLANNED -> repository.openOrCreateSession(today, DEFAULT_DAILY_TARGET)
+                StudyMode.PLANNED -> repository.openOrCreateSession(today, dailyTarget())
                 StudyMode.EXTRA -> repository.openOrCreateExtraSession(today)
             }
             when (opened) {
@@ -157,8 +159,4 @@ class StudyViewModel(
         }
     }
 
-    private companion object {
-        // Settings UI lands in Task 9; the plan's default is 40 cards a day.
-        const val DEFAULT_DAILY_TARGET = 40
-    }
 }

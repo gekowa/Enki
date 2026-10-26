@@ -10,6 +10,7 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.fragment.findNavController
 import com.enki.app.EnkiApplication
 import com.enki.app.R
 import com.enki.app.databinding.FragmentSettingsBinding
@@ -55,7 +56,7 @@ class SettingsFragment : Fragment(R.layout.fragment_settings) {
             })
         }
         binding.settingsSave.setOnClickListener { viewModel.save() }
-        // CSV import navigation is wired with the nav graph in Task 10.
+        binding.settingsImport.setOnClickListener { findNavController().navigate(R.id.importFragment) }
         viewLifecycleOwner.lifecycleScope.launch {
             viewModel.uiState.collect { render(fields, it) }
         }
