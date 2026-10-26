@@ -1,18 +1,21 @@
 package com.enki.app.ui.study
 
-import android.content.res.Configuration
+import android.content.pm.ActivityInfo
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.fragment.app.FragmentFactory
 import androidx.fragment.app.testing.FragmentScenario
+import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
 import androidx.test.espresso.matcher.ViewMatchers.withId
-import androidx.test.runner.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.AndroidJUnit4
+import com.enki.app.MainActivity
 import com.enki.app.R
 import com.enki.app.data.StudyRepository
 import com.enki.app.data.ValidatedWordRow
@@ -40,15 +43,16 @@ class StudyFragmentTest {
     }
 
     @After fun tearDown() {
+        if (::scenario.isInitialized) scenario.close()
         database.close()
     }
 
-    @Test fun staysPortrait() {
-        launchStudy().onFragment { fragment ->
-            // The manifest locks MainActivity to portrait; the study screen must never reflow.
-            val activity = fragment.requireActivity()
-            assertThat(activity.resources.configuration.orientation)
-                .isEqualTo(Configuration.ORIENTATION_PORTRAIT)
+    @Test fun hostActivityLocksPortrait() {
+        // The only real portrait guarantee: MainActivity (which hosts the nav graph
+        // containing the study screen) pins its requested orientation.
+        ActivityScenario.launch(MainActivity::class.java).onActivity { activity ->
+            assertThat(activity.requestedOrientation)
+                .isEqualTo(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT)
         }
     }
 
@@ -77,10 +81,27 @@ class StudyFragmentTest {
             // Four full-width options, still locked before a part of speech is chosen.
             meaningButtons.forEach { button ->
                 assertThat(button.isEnabled).isFalse()
+                assertThat(ViewCompat.getStateDescription(button))
+                    .isEqualTo(activity.getString(R.string.study_meaning_locked))
+                assertThat(button.contentDescription).isEqualTo(button.text.toString())
                 assertThat(button.width)
                     .isEqualTo(meaningGroup.width - meaningGroup.paddingLeft - meaningGroup.paddingRight)
                 assertThat(button.measuredHeight >= dp(activity, 48)).isTrue()
             }
+        }
+
+        onView(withId(R.id.study_pos_0)).perform(click())
+        awaitMeaningUnlocked()
+
+        scenario.onFragment { fragment ->
+            val activity = fragment.requireActivity()
+            val selected = activity.findViewById<Button>(R.id.study_pos_0)
+            assertThat(selected.isSelected).isTrue()
+            assertThat(ViewCompat.getStateDescription(selected))
+                .isEqualTo(activity.getString(R.string.study_state_selected))
+            val meaning = activity.findViewById<Button>(R.id.study_meaning_0)
+            assertThat(meaning.isEnabled).isTrue()
+            assertThat(ViewCompat.getStateDescription(meaning)).isNull()
         }
     }
 
@@ -147,5 +168,19 @@ class StudyFragmentTest {
             }
         }
         throw AssertionError("view $id never displayed")
+    }
+
+    private fun awaitMeaningUnlocked() {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            var unlocked = false
+            scenario.onFragment { fragment ->
+                unlocked = fragment.requireActivity()
+                    .findViewById<Button>(R.id.study_meaning_0).isEnabled
+            }
+            if (unlocked) return
+            Thread.sleep(100)
+        }
+        throw AssertionError("meaning buttons never unlocked")
     }
 }

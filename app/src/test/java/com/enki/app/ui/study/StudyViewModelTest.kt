@@ -6,6 +6,7 @@ import com.enki.app.data.ValidatedWordRow
 import com.enki.app.data.WordRepository
 import com.enki.app.data.db.EnkiDatabase
 import com.enki.app.data.db.SessionKind
+import com.enki.app.study.ReviewAnswer
 import com.enki.app.study.SelfAssessment
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -185,6 +186,25 @@ class StudyViewModelTest {
         assertThat(log.sessionId).isEqualTo(extraSession.id)
         assertThat(database.studyDao().item(plannedItem.id).completedAt).isNull()
         assertThat(database.historyDao().byDate(today.toString())).isNull()
+    }
+
+    @Test fun alreadyAnsweredItemReloadsAndAdvancesWithoutDoubleLog() = runBlocking {
+        seedWords(2)
+        val viewModel = StudyViewModel(repository, StudyMode.PLANNED, clock)
+        val prompt = viewModel.awaitUntil { it is StudyUiState.Prompt } as StudyUiState.Prompt
+
+        // Race: the item was already answered elsewhere (e.g. a retry from a previous process).
+        repository.submitFirstAttempt(
+            prompt.itemId,
+            ReviewAnswer(SelfAssessment.KNOWN, partOfSpeechCorrect = true, meaningCorrect = true),
+        )
+
+        viewModel.onSelfAssessed(SelfAssessment.UNKNOWN)
+
+        val next = viewModel.awaitUntil { it is StudyUiState.Prompt && it.itemId != prompt.itemId }
+            as StudyUiState.Prompt
+        assertThat(next.progress).isEqualTo("2/4")
+        assertThat(database.studyDao().logsForCard(database.studyDao().item(prompt.itemId).cardId)).hasSize(1)
     }
 
     @Test fun emptyLibraryCompletesImmediately() = runBlocking {

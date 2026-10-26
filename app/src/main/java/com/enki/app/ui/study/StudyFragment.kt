@@ -4,6 +4,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
@@ -110,8 +111,14 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyMeaningGroup.isVisible = true
                 val unlocked = state.selectedPartOfSpeech != null
                 meaningButtons.forEachIndexed { index, button ->
-                    button.text = state.meaningOptions[index]
+                    val option = state.meaningOptions[index]
+                    button.text = option
+                    button.contentDescription = option
                     button.isEnabled = unlocked
+                    ViewCompat.setStateDescription(
+                        button,
+                        if (unlocked) null else getString(R.string.study_meaning_locked),
+                    )
                 }
                 binding.studyAssessmentRow.isVisible = false
                 binding.studyContinue.isVisible = false
@@ -149,10 +156,16 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
     private fun markSelection(buttons: List<Button>, selected: String?) {
         buttons.forEach { button ->
             val isSelected = button.text.toString() == selected
+            button.isSelected = isSelected
             button.setBackgroundResource(
                 if (isSelected) R.drawable.button_selected else R.drawable.button_outline,
             )
             button.setTextColor(if (isSelected) Color.WHITE else Color.BLACK)
+            // Black/white inversion stays the only visual channel; talk-back gets the words.
+            ViewCompat.setStateDescription(
+                button,
+                if (isSelected) getString(R.string.study_state_selected) else null,
+            )
         }
     }
 

@@ -12,5 +12,7 @@
     <string name="study_verdict_correct">✓</string>
     <string name="study_verdict_wrong">✗</string>
     <string name="study_verdict_unanswered">—</string>
+    <string name="study_state_selected">已选中</string>
+    <string name="study_meaning_locked">请先选择词性</string>
     <string name="study_verdict_format">%1$s：%2$s</string>
 </resources>
