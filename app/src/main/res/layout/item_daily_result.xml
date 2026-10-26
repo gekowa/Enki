@@ -10,11 +10,14 @@
     android:paddingEnd="8dp"
     android:paddingBottom="12dp">
 
+    <!-- Children are hidden from accessibility; the row root's contentDescription
+         is the single spoken node (date, counts, percentage, stars / 未完成). -->
     <TextView
         android:id="@+id/item_date"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
+        android:importantForAccessibility="no"
         android:textColor="@color/black"
         android:textSize="16sp" />
 
@@ -22,6 +25,7 @@
         android:id="@+id/item_stars"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:importantForAccessibility="no"
         android:textColor="@color/black"
         android:textSize="18sp" />
 
@@ -30,6 +34,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
+        android:importantForAccessibility="no"
         android:textColor="@color/black"
         android:textSize="16sp" />
 </LinearLayout>

@@ -84,7 +84,9 @@ class SettingsViewModel(private val settings: SettingsRepository) : ViewModel() 
             }
         }
         val parsed = THRESHOLD_FIELDS.mapNotNull { values.number(it) }
-        if (parsed.size == THRESHOLD_FIELDS.size) {
+        // Ordering is only meaningful once every threshold is a valid 0..100 number; checking it
+        // earlier would blanket-replace accurate per-field errors (e.g. five=101) with NOT_INCREASING.
+        if (parsed.size == THRESHOLD_FIELDS.size && THRESHOLD_FIELDS.none { it in errors }) {
             val ordered = runCatching {
                 StarThresholds(parsed[0], parsed[1], parsed[2], parsed[3])
             }.isSuccess
