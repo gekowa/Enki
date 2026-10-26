@@ -9,6 +9,8 @@ import com.enki.app.importing.ImportHttpServer
 import com.enki.app.importing.ImportResult
 import com.enki.app.importing.LanAddressProvider
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,9 @@ sealed interface ImportUiState {
     /** No site-local IPv4 address; the server never started. */
     data object NoLanAddress : ImportUiState
 
+    /** The server failed to start (e.g. bind failure); retrying is allowed. */
+    data object StartFailed : ImportUiState
+
     /** Server up; any device on the LAN can upload while this state is shown. */
     data class Listening(val urls: List<String>) : ImportUiState
 
@@ -40,12 +45,17 @@ sealed interface ImportUiState {
  * Owns the temporary upload server. It starts only after 开始接收 (plus the API 37
  * permission grant), stops on user stop, lifecycle stop, successful import, and
  * [onCleared], and never outlives the import page.
+ *
+ * [serverFactory] is the test seam: tests can count constructions or inject failures
+ * while production always builds the real [ImportHttpServer].
  */
 class ImportViewModel(
     private val importer: CsvImporter,
     private val lanAddresses: () -> List<String> = { LanAddressProvider.ipv4Addresses() },
     private val hasPermission: () -> Boolean,
     private val sdkInt: Int = Build.VERSION.SDK_INT,
+    private val serverFactory: (Int, suspend (InputStream, Long) -> ImportResult) -> ImportHttpServer =
+        { port, upload -> ImportHttpServer(port, upload) },
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
     val uiState: StateFlow<ImportUiState> = _uiState.asStateFlow()
@@ -53,6 +63,12 @@ class ImportViewModel(
     /** Touched from HTTP handler threads and coroutines; visibility matters. */
     @Volatile
     private var server: ImportHttpServer? = null
+
+    /** Set on the caller's thread before the IO launch, so a double tap creates at most one server. */
+    private val starting = AtomicBoolean(false)
+
+    /** Bumped by every stop; an in-flight start that sees a new generation kills its own server. */
+    private val generation = AtomicInteger(0)
 
     /** Single entry point; on API 37+ without the permission this only flags the request state. */
     fun onStartClicked() {
@@ -70,23 +86,38 @@ class ImportViewModel(
 
     /** User tap on 停止接收 and every fragment onStop land here. */
     fun stopListening() {
+        generation.incrementAndGet()
         stopServer()
         if (_uiState.value is ImportUiState.Listening) _uiState.value = ImportUiState.Idle
     }
 
     private fun startServer() {
-        if (_uiState.value is ImportUiState.Listening) return
+        // server != null covers "already listening"; the CAS makes a racing second tap a no-op.
+        if (server != null || !starting.compareAndSet(false, true)) return
+        val startGeneration = generation.get()
         viewModelScope.launch(Dispatchers.IO) {
-            val addresses = lanAddresses()
-            if (addresses.isEmpty()) {
-                _uiState.value = ImportUiState.NoLanAddress
-                return@launch
+            try {
+                val addresses = lanAddresses()
+                if (addresses.isEmpty()) {
+                    _uiState.value = ImportUiState.NoLanAddress
+                    return@launch
+                }
+                val newServer = serverFactory(0, ::upload)
+                newServer.start()
+                // Publish before re-checking: a stop that raced the start now sees (and stops)
+                // this server, and a stop that won the race is detected by the generation.
+                server = newServer
+                if (generation.get() != startGeneration) {
+                    stopServer()
+                    return@launch
+                }
+                _uiState.value =
+                    ImportUiState.Listening(addresses.map { "http://$it:${newServer.listeningPort}" })
+            } catch (t: Exception) {
+                if (generation.get() == startGeneration) _uiState.value = ImportUiState.StartFailed
+            } finally {
+                starting.set(false)
             }
-            val newServer = ImportHttpServer(port = 0, upload = ::upload)
-            newServer.start()
-            server = newServer
-            _uiState.value =
-                ImportUiState.Listening(addresses.map { "http://$it:${newServer.listeningPort}" })
         }
     }
 
@@ -118,6 +149,7 @@ class ImportViewModel(
     }
 
     override fun onCleared() {
+        generation.incrementAndGet()
         stopServer()
         super.onCleared()
     }

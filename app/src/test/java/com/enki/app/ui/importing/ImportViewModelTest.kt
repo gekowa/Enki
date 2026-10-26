@@ -5,9 +5,12 @@ import com.enki.app.data.ImportSummary
 import com.enki.app.data.WordRepository
 import com.enki.app.data.db.EnkiDatabase
 import com.enki.app.importing.CsvImporter
+import com.enki.app.importing.ImportHttpServer
+import com.enki.app.importing.ImportResult
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +70,21 @@ class ImportViewModelTest {
         assertThat(viewModel.uiState.value).isEqualTo(ImportUiState.PermissionDenied)
     }
 
+    @Test fun denialThenRestartAsksAgainAndGrantStillStartsServer() {
+        val viewModel = viewModel(hasPermission = { false }, sdkInt = 37)
+        viewModel.onStartClicked()
+        assertThat(viewModel.uiState.value).isEqualTo(ImportUiState.PermissionRequired)
+        viewModel.onPermissionResult(granted = false)
+        assertThat(viewModel.uiState.value).isEqualTo(ImportUiState.PermissionDenied)
+
+        viewModel.onStartClicked()
+
+        assertThat(viewModel.uiState.value).isEqualTo(ImportUiState.PermissionRequired)
+        viewModel.onPermissionResult(granted = true)
+        val listening = awaitUntil(viewModel) { it is ImportUiState.Listening } as ImportUiState.Listening
+        assertThat(listening.urls.single()).startsWith("http://192.168.1.5:")
+    }
+
     @Test fun grantedPermissionStartsServerAndShowsAddress() {
         val viewModel = viewModel(hasPermission = { false }, sdkInt = 37)
         viewModel.onStartClicked()
@@ -115,12 +133,87 @@ class ImportViewModelTest {
         assertThat(eventuallyRefused(url)).isTrue()
     }
 
+    @Test fun doubleTapStartCreatesExactlyOneServerAndStopMakesItUnreachable() {
+        val created = mutableListOf<ImportHttpServer>()
+        val viewModel = countingViewModel(created)
+
+        // Two rapid taps before the IO start can land; the in-flight guard must collapse them.
+        viewModel.onStartClicked()
+        viewModel.onStartClicked()
+
+        val listening = awaitUntil(viewModel) { it is ImportUiState.Listening } as ImportUiState.Listening
+        assertThat(created).hasSize(1)
+        assertThat(get(listening.urls.single(), "/health")).isEqualTo("ok")
+
+        viewModel.stopListening()
+
+        assertThat(viewModel.uiState.value).isEqualTo(ImportUiState.Idle)
+        assertThat(refused(listening.urls.single())).isTrue()
+    }
+
+    @Test fun stopWhileStartingLeavesNoReachableServer() {
+        val created = mutableListOf<ImportHttpServer>()
+        val viewModel = countingViewModel(created)
+
+        viewModel.onStartClicked()
+        viewModel.stopListening() // races the in-flight start; the generation check must kill it
+
+        // Whatever the race produced, no server may stay reachable and no Listening state.
+        val deadline = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < deadline && created.isEmpty()) Thread.sleep(10)
+        assertThat(viewModel.uiState.value).isNotInstanceOf(ImportUiState.Listening::class.java)
+        created.forEach { server ->
+            val port = server.listeningPort
+            if (port > 0) assertThat(refused("http://127.0.0.1:$port")).isTrue()
+        }
+    }
+
+    @Test fun startFailureResetsInFlightAndAllowsRetry() {
+        val created = mutableListOf<ImportHttpServer>()
+        var failNextConstruction = true
+        val viewModel = ImportViewModel(
+            importer,
+            lanAddresses = { listOf("192.168.1.5") },
+            hasPermission = { true },
+            sdkInt = 36,
+            serverFactory = { port, upload ->
+                if (failNextConstruction) {
+                    failNextConstruction = false
+                    throw IOException("bind failed")
+                }
+                ImportHttpServer(port, upload).also(created::add)
+            },
+        ).also(viewModels::add)
+
+        viewModel.onStartClicked()
+
+        assertThat(awaitUntil(viewModel) { it is ImportUiState.StartFailed })
+            .isEqualTo(ImportUiState.StartFailed)
+
+        viewModel.onStartClicked() // the in-flight flag must have been reset
+
+        val listening = awaitUntil(viewModel) { it is ImportUiState.Listening } as ImportUiState.Listening
+        assertThat(created).hasSize(1)
+        assertThat(get(listening.urls.single(), "/health")).isEqualTo("ok")
+    }
+
     private fun viewModel(
         lanAddresses: () -> List<String> = { listOf("192.168.1.5") },
         hasPermission: () -> Boolean = { true },
         sdkInt: Int = 36,
     ): ImportViewModel =
         ImportViewModel(importer, lanAddresses, hasPermission, sdkInt).also(viewModels::add)
+
+    private fun countingViewModel(
+        created: MutableList<ImportHttpServer>,
+    ): ImportViewModel =
+        ImportViewModel(
+            importer,
+            lanAddresses = { listOf("192.168.1.5") },
+            hasPermission = { true },
+            sdkInt = 36,
+            serverFactory = { port, upload -> ImportHttpServer(port, upload).also(created::add) },
+        ).also(viewModels::add)
 
     private fun awaitUntil(
         viewModel: ImportViewModel,

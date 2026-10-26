@@ -33,11 +33,16 @@ class ImportFragment : Fragment(R.layout.fragment_import) {
     }
 
     private var binding: FragmentImportBinding? = null
-    private var permissionRequested = false
+
+    /** True while the system permission dialog is up; reset in its result callback. */
+    private var permissionRequestInFlight = false
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { granted -> viewModel.onPermissionResult(granted) }
+    ) { granted ->
+        permissionRequestInFlight = false
+        viewModel.onPermissionResult(granted)
+    }
 
     private fun defaultFactory(): ViewModelProvider.Factory {
         val container = (requireActivity().application as EnkiApplication).appContainer
@@ -58,9 +63,23 @@ class ImportFragment : Fragment(R.layout.fragment_import) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val binding = FragmentImportBinding.bind(view)
         this.binding = binding
-        binding.importStart.setOnClickListener { viewModel.onStartClicked() }
+        binding.importStart.setOnClickListener { onStartClicked() }
         binding.importStop.setOnClickListener { viewModel.stopListening() }
         viewLifecycleOwner.lifecycleScope.launch { viewModel.uiState.collect(::render) }
+    }
+
+    /**
+     * The request is launched from the click path, not from render(): StateFlow dedups
+     * equal data objects, so a second [ImportUiState.PermissionRequired] after a denial
+     * would never re-emit to a collector. [ImportViewModel.onStartClicked] sets the state
+     * synchronously, so reading `.value` right after the call is the testable contract.
+     */
+    private fun onStartClicked() {
+        viewModel.onStartClicked()
+        if (viewModel.uiState.value is ImportUiState.PermissionRequired && !permissionRequestInFlight) {
+            permissionRequestInFlight = true
+            permissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
     }
 
     override fun onStop() {
@@ -90,6 +109,7 @@ class ImportFragment : Fragment(R.layout.fragment_import) {
             ImportUiState.PermissionRequired -> binding.importStatus.setText(R.string.import_permission_rationale)
             ImportUiState.PermissionDenied -> binding.importStatus.setText(R.string.import_denied)
             ImportUiState.NoLanAddress -> binding.importStatus.setText(R.string.import_no_lan)
+            ImportUiState.StartFailed -> binding.importStatus.setText(R.string.import_start_failed)
             is ImportUiState.Listening -> binding.importStatus.text = state.urls.joinToString("\n")
             is ImportUiState.Imported -> binding.importStatus.setText(R.string.import_stopped)
         }
@@ -102,10 +122,6 @@ class ImportFragment : Fragment(R.layout.fragment_import) {
                 state.summary.unchanged,
                 state.summary.cardsCreated,
             )
-        }
-        if (state is ImportUiState.PermissionRequired && !permissionRequested) {
-            permissionRequested = true
-            permissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
         }
     }
 
