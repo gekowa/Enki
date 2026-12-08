@@ -28,6 +28,7 @@ sealed interface StudyUiState {
         val partOfSpeechOptions: List<String>,
         val meaningOptions: List<String>,
         val selectedPartOfSpeech: String?,
+        val selectedMeaning: String?,
     ) : StudyUiState
     data class Feedback(
         val answer: String,
@@ -96,6 +97,7 @@ class StudyViewModel(
                 partOfSpeechOptions = item.partOfSpeechOptions,
                 meaningOptions = item.meaningOptions,
                 selectedPartOfSpeech = null,
+                selectedMeaning = null,
             )
         }
     }
@@ -103,19 +105,29 @@ class StudyViewModel(
     fun onPartOfSpeechSelected(option: String) {
         val state = _uiState.value as? StudyUiState.Quiz ?: return
         if (state.selectedPartOfSpeech == option) return
-        _uiState.value = state.copy(selectedPartOfSpeech = option)
+        updateSelection(state.copy(selectedPartOfSpeech = option))
     }
 
-    /** Ignored until a part of speech is selected; submits exactly once per item. */
     fun onMeaningSelected(option: String) {
         val state = _uiState.value as? StudyUiState.Quiz ?: return
-        val selected = state.selectedPartOfSpeech ?: return
+        if (state.selectedMeaning == option) return
+        updateSelection(state.copy(selectedMeaning = option))
+    }
+
+    /** Records either first choice; the second choice submits exactly once per item. */
+    private fun updateSelection(state: StudyUiState.Quiz) {
+        val selectedPartOfSpeech = state.selectedPartOfSpeech
+        val selectedMeaning = state.selectedMeaning
+        if (selectedPartOfSpeech == null || selectedMeaning == null) {
+            _uiState.value = state
+            return
+        }
         val item = current ?: return
         submit(
             ReviewAnswer(
                 assessment = state.assessment,
-                partOfSpeechCorrect = selected == item.partOfSpeech,
-                meaningCorrect = option == item.answer,
+                partOfSpeechCorrect = selectedPartOfSpeech == item.partOfSpeech,
+                meaningCorrect = selectedMeaning == item.answer,
             ),
         )
     }

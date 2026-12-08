@@ -13,7 +13,6 @@
     <string name="study_verdict_wrong">✗</string>
     <string name="study_verdict_unanswered">—</string>
     <string name="study_state_selected">已选中</string>
-    <string name="study_meaning_locked">请先选择词性</string>
     <string name="study_verdict_format">%1$s：%2$s</string>
     <string name="study_exit_title">退出学习？</string>
     <string name="study_exit_message">已完成的作答已保存，稍后可继续。</string>

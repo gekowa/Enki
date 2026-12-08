@@ -161,17 +161,13 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 }
                 markSelection(posButtons, state.selectedPartOfSpeech)
                 binding.studyMeaningGroup.isVisible = true
-                val unlocked = state.selectedPartOfSpeech != null
                 meaningButtons.forEachIndexed { index, button ->
                     val option = state.meaningOptions[index]
                     button.text = option
                     button.contentDescription = option
-                    button.isEnabled = unlocked
-                    ViewCompat.setStateDescription(
-                        button,
-                        if (unlocked) null else getString(R.string.study_meaning_locked),
-                    )
+                    button.isEnabled = true
                 }
+                markSelection(meaningButtons, state.selectedMeaning)
                 binding.studyAssessmentRow.isVisible = false
                 binding.studyContinue.isVisible = false
             }

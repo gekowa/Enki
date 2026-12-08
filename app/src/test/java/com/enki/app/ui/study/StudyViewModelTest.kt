@@ -78,7 +78,7 @@ class StudyViewModelTest {
         assertThat(observed.none { it is StudyUiState.Quiz }).isTrue()
     }
 
-    @Test fun quizGatesMeaningUntilPartOfSpeechSelectedThenSubmitsOnce() = runBlocking {
+    @Test fun partOfSpeechThenMeaningSubmitsOnce() = runBlocking {
         seedWords(2)
         val viewModel = StudyViewModel(repository, StudyMode.PLANNED, clock)
         val prompt = viewModel.awaitUntil { it is StudyUiState.Prompt } as StudyUiState.Prompt
@@ -93,16 +93,15 @@ class StudyViewModelTest {
         assertThat(quiz.partOfSpeechOptions).isEqualTo(frozen.partOfSpeechOptions)
         assertThat(quiz.meaningOptions).isEqualTo(frozen.meaningOptions)
         assertThat(quiz.selectedPartOfSpeech).isNull()
-
-        // Meaning stays locked until a POS is picked; nothing is submitted.
-        viewModel.onMeaningSelected(quiz.meaningOptions.first())
-        assertThat(viewModel.uiState.value).isEqualTo(quiz)
-        assertThat(database.studyDao().logsForCard(frozen.cardId)).isEmpty()
+        assertThat(quiz.selectedMeaning).isNull()
 
         val wrongPos = quiz.partOfSpeechOptions.first { it != frozen.partOfSpeech }
         viewModel.onPartOfSpeechSelected(wrongPos)
-        val unlocked = viewModel.awaitUntil { it is StudyUiState.Quiz && it.selectedPartOfSpeech != null } as StudyUiState.Quiz
-        assertThat(unlocked.selectedPartOfSpeech).isEqualTo(wrongPos)
+        val selected = viewModel.awaitUntil {
+            it is StudyUiState.Quiz && it.selectedPartOfSpeech != null
+        } as StudyUiState.Quiz
+        assertThat(selected.selectedPartOfSpeech).isEqualTo(wrongPos)
+        assertThat(database.studyDao().logsForCard(frozen.cardId)).isEmpty()
 
         val wrongMeaning = quiz.meaningOptions.first { it != frozen.answer }
         viewModel.onMeaningSelected(wrongMeaning)
@@ -110,13 +109,46 @@ class StudyViewModelTest {
         assertThat(feedback.partOfSpeechCorrect).isFalse()
         assertThat(feedback.meaningCorrect).isFalse()
 
-        // A repeated tap (e.g. double tap) is ignored: the state machine already left Quiz.
         viewModel.onMeaningSelected(quiz.meaningOptions.first())
 
         val answered = database.studyDao().item(prompt.itemId)
         assertThat(answered.completedAt).isNotNull()
         assertThat(answered.firstScore).isEqualTo(0)
         assertThat(database.studyDao().logsForCard(frozen.cardId)).hasSize(1)
+    }
+
+    @Test fun meaningCanBeSelectedAndChangedBeforePartOfSpeech() = runBlocking {
+        seedWords(2)
+        val viewModel = StudyViewModel(repository, StudyMode.PLANNED, clock)
+        val prompt = viewModel.awaitUntil { it is StudyUiState.Prompt } as StudyUiState.Prompt
+        val frozen = database.studyDao().item(prompt.itemId)
+        viewModel.onSelfAssessed(SelfAssessment.KNOWN)
+        val quiz = viewModel.awaitUntil { it is StudyUiState.Quiz } as StudyUiState.Quiz
+
+        val wrongMeaning = quiz.meaningOptions.first { it != frozen.answer }
+        viewModel.onMeaningSelected(wrongMeaning)
+        var selected = viewModel.awaitUntil {
+            it is StudyUiState.Quiz && it.selectedMeaning == wrongMeaning
+        } as StudyUiState.Quiz
+        assertThat(selected.selectedPartOfSpeech).isNull()
+        assertThat(database.studyDao().logsForCard(frozen.cardId)).isEmpty()
+
+        viewModel.onMeaningSelected(frozen.answer)
+        selected = viewModel.awaitUntil {
+            it is StudyUiState.Quiz && it.selectedMeaning == frozen.answer
+        } as StudyUiState.Quiz
+        assertThat(selected.selectedMeaning).isEqualTo(frozen.answer)
+        assertThat(database.studyDao().logsForCard(frozen.cardId)).isEmpty()
+
+        val wrongPos = quiz.partOfSpeechOptions.first { it != frozen.partOfSpeech }
+        viewModel.onPartOfSpeechSelected(wrongPos)
+        val feedback = viewModel.awaitUntil { it is StudyUiState.Feedback } as StudyUiState.Feedback
+        assertThat(feedback.partOfSpeechCorrect).isFalse()
+        assertThat(feedback.meaningCorrect).isTrue()
+
+        viewModel.onPartOfSpeechSelected(frozen.partOfSpeech)
+        assertThat(database.studyDao().logsForCard(frozen.cardId)).hasSize(1)
+        assertThat(database.studyDao().item(prompt.itemId).firstScore).isEqualTo(0)
     }
 
     @Test fun feedbackContinuesToNextPromptThenCompletes() = runBlocking {

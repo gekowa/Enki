@@ -82,11 +82,10 @@ class StudyFragmentTest {
                 activity,
                 R.id.study_meaning_0, R.id.study_meaning_1, R.id.study_meaning_2, R.id.study_meaning_3,
             )
-            // Four full-width options, still locked before a part of speech is chosen.
+            // Four full-width options are immediately enabled in either selection order.
             meaningButtons.forEach { button ->
-                assertThat(button.isEnabled).isFalse()
-                assertThat(ViewCompat.getStateDescription(button))
-                    .isEqualTo(activity.getString(R.string.study_meaning_locked))
+                assertThat(button.isEnabled).isTrue()
+                assertThat(ViewCompat.getStateDescription(button)).isNull()
                 assertThat(button.contentDescription).isEqualTo(button.text.toString())
                 val params = button.layoutParams as LinearLayout.LayoutParams
                 assertThat(button.width).isEqualTo(
@@ -97,19 +96,17 @@ class StudyFragmentTest {
             }
         }
 
-        onView(withId(R.id.study_pos_0)).perform(click())
-        awaitMeaningUnlocked()
-
+        onView(withId(R.id.study_meaning_0)).perform(click())
         scenario.onFragment { fragment ->
             val activity = fragment.requireActivity()
-            val selected = activity.findViewById<Button>(R.id.study_pos_0)
+            val selected = activity.findViewById<Button>(R.id.study_meaning_0)
             assertThat(selected.isSelected).isTrue()
             assertThat(ViewCompat.getStateDescription(selected))
                 .isEqualTo(activity.getString(R.string.study_state_selected))
-            val meaning = activity.findViewById<Button>(R.id.study_meaning_0)
-            assertThat(meaning.isEnabled).isTrue()
-            assertThat(ViewCompat.getStateDescription(meaning)).isNull()
         }
+
+        onView(withId(R.id.study_pos_0)).perform(click())
+        awaitDisplayed(R.id.study_continue)
     }
 
     @Test fun longPromptStillAutosizesToAtLeast40sp() {
@@ -178,19 +175,5 @@ class StudyFragmentTest {
             }
         }
         throw AssertionError("view $id never displayed")
-    }
-
-    private fun awaitMeaningUnlocked() {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < deadline) {
-            var unlocked = false
-            scenario.onFragment { fragment ->
-                unlocked = fragment.requireActivity()
-                    .findViewById<Button>(R.id.study_meaning_0).isEnabled
-            }
-            if (unlocked) return
-            Thread.sleep(100)
-        }
-        throw AssertionError("meaning buttons never unlocked")
     }
 }
