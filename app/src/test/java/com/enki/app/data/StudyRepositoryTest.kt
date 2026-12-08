@@ -59,6 +59,19 @@ class StudyRepositoryTest {
         database.close()
     }
 
+    @Test fun extraSessionSeparatesSingleDueCardFromPairedWord() = runTest {
+        importWords(2)
+        makeDue(card(wordId = 1, Direction.SIDE_1_TO_SIDE_2).id)
+        makeDue(card(wordId = 2, Direction.SIDE_1_TO_SIDE_2).id)
+        makeDue(card(wordId = 2, Direction.SIDE_2_TO_SIDE_1).id)
+
+        val extra = repository.openOrCreateExtraSession(today, now = now) as OpenSessionResult.Opened
+
+        assertThat(extra.items.map { studyDao.card(it.cardId).wordEntryId })
+            .containsExactly(2L, 1L, 2L)
+            .inOrder()
+    }
+
     @Test fun plannedAndExtraSessionsSeparateSameWordDirections() = runTest {
         importWords(3)
 

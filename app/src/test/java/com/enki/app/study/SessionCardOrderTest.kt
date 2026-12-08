@@ -33,6 +33,18 @@ class SessionCardOrderTest {
         assertThat(order.order(cards)).isEqualTo(cards)
     }
 
+    @Test fun singleCardSeparatesLastWordsDirections() {
+        val cards = listOf(
+            candidate(1, 10),
+            candidate(2, 20),
+            candidate(3, 20),
+        )
+
+        assertThat(order.order(cards).map { it.id })
+            .containsExactly(2L, 1L, 3L)
+            .inOrder()
+    }
+
     @Test fun singleWordPairKeepsDeterministicOrder() {
         val cards = listOf(candidate(1, 10), candidate(2, 10))
 

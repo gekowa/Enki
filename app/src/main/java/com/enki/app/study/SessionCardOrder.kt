@@ -6,12 +6,16 @@ class SessionCardOrder {
         if (cards.size < 3) return cards
         val cardsByWord = cards.groupBy(CardCandidate::wordEntryId)
         val rounds = cardsByWord.values.maxOf { it.size }
-        return buildList(cards.size) {
-            for (round in 0 until rounds) {
-                cardsByWord.values.forEach { wordCards ->
-                    if (round < wordCards.size) add(wordCards[round])
-                }
+        val ordered = ArrayList<CardCandidate>(cards.size)
+        for (round in 0 until rounds) {
+            cardsByWord.values.forEach { wordCards ->
+                if (round < wordCards.size) ordered.add(wordCards[round])
             }
         }
+        if (ordered[ordered.lastIndex].wordEntryId == ordered[ordered.lastIndex - 1].wordEntryId) {
+            val separator = ordered.removeAt(ordered.lastIndex - 2)
+            ordered.add(ordered.lastIndex, separator)
+        }
+        return ordered
     }
 }
