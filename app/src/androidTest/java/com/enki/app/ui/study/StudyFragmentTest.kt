@@ -109,6 +109,31 @@ class StudyFragmentTest {
         awaitDisplayed(R.id.study_continue)
     }
 
+    @Test fun phraseQuizHidesPartOfSpeechBeforeAndAfterAnswer() {
+        runBlocking { seed(sampleWord().copy(partOfSpeech = "phrase")) }
+        launchStudy()
+        awaitDisplayed(R.id.study_assessment_fuzzy)
+        onView(withId(R.id.study_assessment_fuzzy)).perform(click())
+        awaitDisplayed(R.id.study_meaning_group)
+
+        scenario.onFragment { fragment ->
+            val activity = fragment.requireActivity()
+            assertThat(activity.findViewById<LinearLayout>(R.id.study_pos_group).visibility)
+                .isEqualTo(android.view.View.GONE)
+            assertThat(activity.findViewById<Button>(R.id.study_meaning_0).isEnabled).isTrue()
+        }
+
+        onView(withId(R.id.study_meaning_0)).perform(click())
+        awaitDisplayed(R.id.study_continue)
+        scenario.onFragment { fragment ->
+            val activity = fragment.requireActivity()
+            assertThat(activity.findViewById<TextView>(R.id.study_part_of_speech).visibility)
+                .isEqualTo(android.view.View.GONE)
+            assertThat(activity.findViewById<TextView>(R.id.study_pos_verdict).visibility)
+                .isEqualTo(android.view.View.GONE)
+        }
+    }
+
     @Test fun longPromptStillAutosizesToAtLeast40sp() {
         runBlocking { seed(sampleWord(side1 = "pneumonoultramicroscopicsilicovolcanoconiosis")) }
         launchStudy()

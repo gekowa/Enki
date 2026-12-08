@@ -155,7 +155,7 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyPrompt.text = state.prompt
                 binding.studyComplete.isVisible = false
                 binding.studyFeedbackGroup.isVisible = false
-                binding.studyPosGroup.isVisible = true
+                binding.studyPosGroup.isVisible = state.partOfSpeechRequired
                 state.partOfSpeechOptions.forEachIndexed { index, option ->
                     posButtons[index].text = option
                 }
@@ -179,8 +179,10 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyFeedbackGroup.isVisible = true
                 binding.studyAnswer.text = state.answer
                 binding.studyPartOfSpeech.text = state.partOfSpeech
+                binding.studyPartOfSpeech.isVisible = state.partOfSpeechRequired
                 binding.studyExamples.text = state.examples.joinToString("\n")
                 binding.studyPosVerdict.text = verdict(R.string.study_part_of_speech, state.partOfSpeechCorrect)
+                binding.studyPosVerdict.isVisible = state.partOfSpeechRequired
                 binding.studyMeaningVerdict.text = verdict(R.string.study_meaning, state.meaningCorrect)
                 binding.studyPosGroup.isVisible = false
                 binding.studyMeaningGroup.isVisible = false

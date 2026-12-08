@@ -19,6 +19,22 @@ class ReviewDecisionTest {
             .isEqualTo(ReviewDecision(FsrsRating.AGAIN, 0))
     }
 
+    @Test fun phraseDecisionsUseOnlyMeaning() {
+        assertThat(
+            ReviewAnswer(SelfAssessment.KNOWN, null, true, partOfSpeechRequired = false).toDecision(),
+        ).isEqualTo(ReviewDecision(FsrsRating.GOOD, 1))
+        assertThat(
+            ReviewAnswer(SelfAssessment.FUZZY, null, false, partOfSpeechRequired = false).toDecision(),
+        ).isEqualTo(ReviewDecision(FsrsRating.AGAIN, 0))
+        assertThat(
+            ReviewAnswer(SelfAssessment.UNKNOWN, null, null, partOfSpeechRequired = false).toDecision(),
+        ).isEqualTo(ReviewDecision(FsrsRating.AGAIN, 0))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            ReviewAnswer(SelfAssessment.KNOWN, true, true, partOfSpeechRequired = false).toDecision()
+        }
+    }
+
     @Test fun invalidCombinationsAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             ReviewAnswer(SelfAssessment.UNKNOWN, true, null).toDecision()

@@ -1,6 +1,7 @@
 package com.enki.app
 
 import android.content.Context
+import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
@@ -40,6 +41,58 @@ import java.time.LocalDate
 class EnkiEndToEndTest {
 
     private val today: LocalDate get() = LocalDate.now()
+
+    @Test
+    fun sharedBackButtonCoversDestinationsAndStudyConfirmation() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext as EnkiApplication
+        val container = app.appContainer
+        runBlocking {
+            container.database.clearAllTables()
+            val bytes = instrumentation.context.assets.open(FIXTURE_ASSET).use { it.readBytes() }
+            container.csvImporter.import(ByteArrayInputStream(bytes), bytes.size.toLong())
+        }
+
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertThat(activity.findViewById<View>(R.id.main_back).visibility).isEqualTo(View.GONE)
+            }
+
+            onView(withId(R.id.home_history)).perform(click())
+            awaitDisplayed(R.id.main_back)
+            onView(withId(R.id.main_back)).perform(click())
+            awaitDisplayed(R.id.home_history)
+
+            onView(withId(R.id.home_settings)).perform(click())
+            awaitDisplayed(R.id.main_back)
+            onView(withId(R.id.settings_import)).perform(click())
+            awaitDisplayed(R.id.main_back)
+            onView(withId(R.id.main_back)).perform(click())
+            awaitDisplayed(R.id.settings_import)
+            onView(withId(R.id.main_back)).perform(click())
+            awaitDisplayed(R.id.home_settings)
+
+            onView(withId(R.id.home_start)).perform(click())
+            awaitDisplayed(R.id.study_assessment_unknown)
+            onView(withId(R.id.main_back)).perform(click())
+            awaitViewText(app.getString(R.string.study_exit_title))
+            onView(withText(R.string.study_exit_keep)).perform(click())
+            awaitDisplayed(R.id.study_assessment_unknown)
+
+            onView(withId(R.id.main_back)).perform(click())
+            awaitViewText(app.getString(R.string.study_exit_title))
+            onView(withText(R.string.study_exit_leave)).perform(click())
+            awaitDisplayed(R.id.home_start)
+
+            scenario.onActivity { activity ->
+                androidx.navigation.Navigation.findNavController(activity, R.id.nav_host)
+                    .navigate(R.id.completionFragment)
+            }
+            awaitDisplayed(R.id.main_back)
+            onView(withId(R.id.main_back)).perform(click())
+            awaitDisplayed(R.id.home_start)
+        }
+    }
 
     @Test
     fun criticalPathFromImportToImmutableHistory() {

@@ -29,6 +29,7 @@ sealed interface StudyUiState {
         val meaningOptions: List<String>,
         val selectedPartOfSpeech: String?,
         val selectedMeaning: String?,
+        val partOfSpeechRequired: Boolean,
     ) : StudyUiState
     data class Feedback(
         val answer: String,
@@ -36,6 +37,7 @@ sealed interface StudyUiState {
         val examples: List<String>,
         val partOfSpeechCorrect: Boolean?,
         val meaningCorrect: Boolean?,
+        val partOfSpeechRequired: Boolean,
     ) : StudyUiState
     data object Complete : StudyUiState
 }
@@ -88,7 +90,14 @@ class StudyViewModel(
         if (_uiState.value !is StudyUiState.Prompt) return
         val item = current ?: return
         if (assessment == SelfAssessment.UNKNOWN) {
-            submit(ReviewAnswer(assessment, partOfSpeechCorrect = null, meaningCorrect = null))
+            submit(
+                ReviewAnswer(
+                    assessment,
+                    partOfSpeechCorrect = null,
+                    meaningCorrect = null,
+                    partOfSpeechRequired = item.partOfSpeech != "phrase",
+                ),
+            )
         } else {
             _uiState.value = StudyUiState.Quiz(
                 itemId = item.id,
@@ -98,6 +107,7 @@ class StudyViewModel(
                 meaningOptions = item.meaningOptions,
                 selectedPartOfSpeech = null,
                 selectedMeaning = null,
+                partOfSpeechRequired = item.partOfSpeech != "phrase",
             )
         }
     }
@@ -114,11 +124,11 @@ class StudyViewModel(
         updateSelection(state.copy(selectedMeaning = option))
     }
 
-    /** Records either first choice; the second choice submits exactly once per item. */
+    /** Records either first choice; submits once all required choices are present. */
     private fun updateSelection(state: StudyUiState.Quiz) {
         val selectedPartOfSpeech = state.selectedPartOfSpeech
         val selectedMeaning = state.selectedMeaning
-        if (selectedPartOfSpeech == null || selectedMeaning == null) {
+        if ((state.partOfSpeechRequired && selectedPartOfSpeech == null) || selectedMeaning == null) {
             _uiState.value = state
             return
         }
@@ -126,8 +136,13 @@ class StudyViewModel(
         submit(
             ReviewAnswer(
                 assessment = state.assessment,
-                partOfSpeechCorrect = selectedPartOfSpeech == item.partOfSpeech,
+                partOfSpeechCorrect = if (state.partOfSpeechRequired) {
+                    selectedPartOfSpeech == item.partOfSpeech
+                } else {
+                    null
+                },
                 meaningCorrect = selectedMeaning == item.answer,
+                partOfSpeechRequired = state.partOfSpeechRequired,
             ),
         )
     }
@@ -154,6 +169,7 @@ class StudyViewModel(
                     examples = result.examples,
                     partOfSpeechCorrect = result.partOfSpeechCorrect,
                     meaningCorrect = result.meaningCorrect,
+                    partOfSpeechRequired = answer.partOfSpeechRequired,
                 )
                 // A raced duplicate submit already answered this item; reload the true position.
                 SubmissionResult.AlreadyCompleted -> loadCurrentItem()

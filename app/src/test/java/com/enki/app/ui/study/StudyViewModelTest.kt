@@ -151,6 +151,30 @@ class StudyViewModelTest {
         assertThat(database.studyDao().item(prompt.itemId).firstScore).isEqualTo(0)
     }
 
+    @Test fun phraseMeaningSelectionSubmitsWithoutPartOfSpeech() = runBlocking {
+        WordRepository(database).upsert(listOf(sampleWord(1).copy(partOfSpeech = "phrase")))
+        val viewModel = StudyViewModel(repository, StudyMode.PLANNED, clock)
+        val prompt = viewModel.awaitUntil { it is StudyUiState.Prompt } as StudyUiState.Prompt
+        val frozen = database.studyDao().item(prompt.itemId)
+        viewModel.onSelfAssessed(SelfAssessment.KNOWN)
+        val quiz = viewModel.awaitUntil { it is StudyUiState.Quiz } as StudyUiState.Quiz
+        assertThat(quiz.partOfSpeechRequired).isFalse()
+
+        viewModel.onMeaningSelected(quiz.meaningOptions.first { it == frozen.answer })
+
+        val feedback = viewModel.awaitUntil { it is StudyUiState.Feedback } as StudyUiState.Feedback
+        assertThat(feedback.partOfSpeechRequired).isFalse()
+        assertThat(feedback.partOfSpeechCorrect).isNull()
+        assertThat(feedback.meaningCorrect).isTrue()
+        val log = database.studyDao().logsForCard(frozen.cardId).single()
+        assertThat(log.partOfSpeechCorrect).isNull()
+        assertThat(log.meaningCorrect).isTrue()
+        assertThat(database.studyDao().item(prompt.itemId).firstScore).isEqualTo(1)
+
+        viewModel.onMeaningSelected(quiz.meaningOptions.first())
+        assertThat(database.studyDao().logsForCard(frozen.cardId)).hasSize(1)
+    }
+
     @Test fun feedbackContinuesToNextPromptThenCompletes() = runBlocking {
         seedWords(2)
         val viewModel = StudyViewModel(repository, StudyMode.PLANNED, clock)
