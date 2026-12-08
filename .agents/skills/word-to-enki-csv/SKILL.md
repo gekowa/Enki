@@ -15,7 +15,16 @@ description: Use when converting Word or DOCX vocabulary notes in the Enki proje
 
 `SIDE_1,SIDE_2,PART_OF_SPEECH,EXAMPLE_1,EXAMPLE_2,EXAMPLE_3,SIDE_1_OPTION_B,SIDE_1_OPTION_C,SIDE_1_OPTION_D,SIDE_2_OPTION_B,SIDE_2_OPTION_C,SIDE_2_OPTION_D`
 
-文件使用 UTF-8 和 RFC 4180。词性只能是：`n.`、`v.`、`adj.`、`adv.`、`pron.`、`prep.`、`conj.`、`interj.`、`num.`、`det.`、`aux.`、`modal.`、`phrase`。
+文件使用 UTF-8 和 RFC 4180。词性只能是：`n.`、`v.`、`adj.`、`adv.`、`pron.`、`prep.`、`conj.`、`interj.`、`num.`、`det.`、`aux.`、`modal.`。
+
+## 字段解释
+
+SIDE_1 通常是英文单词或短语
+SIDE_2 通常是中文释义
+PART_OF_SPEECH 词性
+EXAMPLE_1,EXAMPLE_2,EXAMPLE_3 3个例句
+SIDE_1_OPTION_B,SIDE_1_OPTION_C,SIDE_1_OPTION_D 中译英的3个干扰选项
+SIDE_2_OPTION_B,SIDE_2_OPTION_C,SIDE_2_OPTION_D 英译中的3个干扰选项
 
 ## Workflow
 
