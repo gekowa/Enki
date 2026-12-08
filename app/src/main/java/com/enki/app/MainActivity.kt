@@ -7,6 +7,8 @@ import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
+import androidx.core.view.isVisible
+import androidx.navigation.fragment.NavHostFragment
 import com.enki.app.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity() {
@@ -15,6 +17,11 @@ class MainActivity : AppCompatActivity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         val binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.mainBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+        val navHost = supportFragmentManager.findFragmentById(R.id.nav_host) as NavHostFragment
+        navHost.navController.addOnDestinationChangedListener { _, destination, _ ->
+            binding.mainBack.isVisible = destination.id != R.id.homeFragment
+        }
         val content = findViewById<View>(android.R.id.content)
         ViewCompat.setOnApplyWindowInsetsListener(content) { view, insets ->
             applyNavigationBarPadding(view, insets)

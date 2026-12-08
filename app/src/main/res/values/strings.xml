@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Enki</string>
+    <string name="back">← 返回</string>
     <string name="study_assessment_unknown">不认识</string>
     <string name="study_assessment_fuzzy">模糊</string>
     <string name="study_assessment_known">认识</string>
