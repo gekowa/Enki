@@ -59,6 +59,24 @@ class StudyRepositoryTest {
         database.close()
     }
 
+    @Test fun plannedAndExtraSessionsSeparateSameWordDirections() = runTest {
+        importWords(3)
+
+        val planned = repository.openOrCreateSession(today, target = 6, now = now) as OpenSessionResult.Opened
+        assertThat(planned.items.map { studyDao.card(it.cardId).wordEntryId })
+            .containsExactly(1L, 2L, 3L, 1L, 2L, 3L)
+            .inOrder()
+
+        val resumed = repository.openOrCreateSession(today, target = 6, now = now) as OpenSessionResult.Opened
+        assertThat(resumed.items).isEqualTo(planned.items)
+
+        (1L..3L).flatMap { studyDao.cardsForWord(it) }.forEach { makeDue(it.id) }
+        val extra = repository.openOrCreateExtraSession(today, now = now) as OpenSessionResult.Opened
+        assertThat(extra.items.map { studyDao.card(it.cardId).wordEntryId })
+            .containsExactly(1L, 2L, 3L, 1L, 2L, 3L)
+            .inOrder()
+    }
+
     @Test fun plansDueFirstThenFreshWithFrozenOptions() = runTest {
         importWords(2)
         val dueCard = card(wordId = 1, Direction.SIDE_1_TO_SIDE_2)

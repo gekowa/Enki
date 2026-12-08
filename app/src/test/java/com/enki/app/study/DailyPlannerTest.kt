@@ -82,5 +82,5 @@ class DailyPlannerTest {
 
     private fun cards(vararg ids: Long) = ids.map { candidate(it, it * 10) }
 
-    private fun candidate(id: Long, dueAtSeconds: Long) = CardCandidate(id, Instant.ofEpochSecond(dueAtSeconds))
+    private fun candidate(id: Long, dueAtSeconds: Long) = CardCandidate(id, id, Instant.ofEpochSecond(dueAtSeconds))
 }

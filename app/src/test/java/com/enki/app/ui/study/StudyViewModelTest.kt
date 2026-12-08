@@ -134,10 +134,10 @@ class StudyViewModelTest {
         viewModel.onContinue()
 
         val second = viewModel.awaitUntil { it is StudyUiState.Prompt } as StudyUiState.Prompt
-        assertThat(second.prompt).isEqualTo("side2-1")
+        assertThat(second.prompt).isEqualTo("side1-2")
         assertThat(second.progress).isEqualTo("2/4")
 
-        // Two more frozen cards (both directions of word 2) drain via the UNKNOWN shortcut.
+        // The remaining three frozen cards drain via the UNKNOWN shortcut.
         repeat(3) {
             viewModel.awaitUntil { it is StudyUiState.Prompt }
             viewModel.onSelfAssessed(SelfAssessment.UNKNOWN)

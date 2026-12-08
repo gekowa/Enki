@@ -19,6 +19,7 @@ import com.enki.app.study.DailyPlanner
 import com.enki.app.study.OptionBuilder
 import com.enki.app.study.ReviewAnswer
 import com.enki.app.study.ScoreCalculator
+import com.enki.app.study.SessionCardOrder
 import com.enki.app.study.toDecision
 import java.time.Clock
 import java.time.Instant
@@ -62,6 +63,7 @@ class StudyRepository(
     private val scheduler: FsrsScheduler = FsrsScheduler(),
     private val settings: SettingsRepository,
     private val studyDao: StudyDao = database.studyDao(),
+    private val sessionCardOrder: SessionCardOrder = SessionCardOrder(),
 ) {
     private val wordDao = database.wordDao()
     private val historyDao = database.historyDao()
@@ -257,7 +259,7 @@ class StudyRepository(
 
     private suspend fun insertSnapshot(sessionId: Long, cards: List<CardCandidate>, countsForScore: Boolean) {
         studyDao.insertItems(
-            cards.mapIndexed { position, candidate ->
+            sessionCardOrder.order(cards).mapIndexed { position, candidate ->
                 val card = studyDao.card(candidate.id)
                 val word = wordDao.word(card.wordEntryId)
                     ?: error("card ${card.id} references missing word ${card.wordEntryId}")
@@ -283,5 +285,5 @@ class StudyRepository(
         )
     }
 
-    private fun StudyCardEntity.candidate() = CardCandidate(id, Instant.ofEpochMilli(dueAt))
+    private fun StudyCardEntity.candidate() = CardCandidate(id, wordEntryId, Instant.ofEpochMilli(dueAt))
 }

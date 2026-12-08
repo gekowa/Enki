@@ -2,7 +2,7 @@ package com.enki.app.study
 
 import java.time.Instant
 
-data class CardCandidate(val id: Long, val dueAt: Instant)
+data class CardCandidate(val id: Long, val wordEntryId: Long, val dueAt: Instant)
 
 data class DailyPlan(val planned: List<CardCandidate>, val extraDue: List<CardCandidate>)
 
