@@ -130,7 +130,7 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyPrompt.isVisible = false
                 binding.studyComplete.isVisible = false
                 binding.studyFeedbackGroup.isVisible = false
-                binding.studyPosRow.isVisible = false
+                binding.studyPosGroup.isVisible = false
                 binding.studyMeaningGroup.isVisible = false
                 binding.studyAssessmentRow.isVisible = false
                 binding.studyContinue.isVisible = false
@@ -143,7 +143,7 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyPrompt.text = state.prompt
                 binding.studyComplete.isVisible = false
                 binding.studyFeedbackGroup.isVisible = false
-                binding.studyPosRow.isVisible = false
+                binding.studyPosGroup.isVisible = false
                 binding.studyMeaningGroup.isVisible = false
                 binding.studyAssessmentRow.isVisible = true
                 binding.studyContinue.isVisible = false
@@ -155,7 +155,7 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyPrompt.text = state.prompt
                 binding.studyComplete.isVisible = false
                 binding.studyFeedbackGroup.isVisible = false
-                binding.studyPosRow.isVisible = true
+                binding.studyPosGroup.isVisible = true
                 state.partOfSpeechOptions.forEachIndexed { index, option ->
                     posButtons[index].text = option
                 }
@@ -186,7 +186,7 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyExamples.text = state.examples.joinToString("\n")
                 binding.studyPosVerdict.text = verdict(R.string.study_part_of_speech, state.partOfSpeechCorrect)
                 binding.studyMeaningVerdict.text = verdict(R.string.study_meaning, state.meaningCorrect)
-                binding.studyPosRow.isVisible = false
+                binding.studyPosGroup.isVisible = false
                 binding.studyMeaningGroup.isVisible = false
                 binding.studyAssessmentRow.isVisible = false
                 binding.studyContinue.isVisible = true
@@ -196,7 +196,7 @@ class StudyFragment : Fragment(R.layout.fragment_study) {
                 binding.studyPrompt.isVisible = false
                 binding.studyComplete.isVisible = true
                 binding.studyFeedbackGroup.isVisible = false
-                binding.studyPosRow.isVisible = false
+                binding.studyPosGroup.isVisible = false
                 binding.studyMeaningGroup.isVisible = false
                 binding.studyAssessmentRow.isVisible = false
                 binding.studyContinue.isVisible = false
