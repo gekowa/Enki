@@ -2,6 +2,12 @@
 
 Enki 是面向 Android 电子墨水屏的英语词卡应用。把自己的 CSV 词库导入设备后，即可离线学习。每个词条生成「看英文选释义」和「看释义选英文」两张卡，FSRS-6 分别安排它们的下次复习时间。
 
+## 下载 APK
+
+[直接下载 Enki 测试版 APK](https://github.com/gekowa/Enki/releases/download/preview/Enki-debug.apk)（Android 8.0 或更高版本，无需解压）。`main` 推送后由 [GitHub Actions](https://github.com/gekowa/Enki/actions/workflows/apk.yml) 构建；成功后更新同一链接。[预发布页](https://github.com/gekowa/Enki/releases/tag/preview)标明对应提交。
+
+这是调试签名的测试版，不保证不同构建能覆盖安装。若 Android 提示签名不一致，不要为更新而直接卸载：卸载会删除设备上的学习记录。
+
 ## 从源码安装
 
 准备 JDK 17、Android SDK Platform 37，以及一台 Android 8.0（API 26）或更高版本的设备。让 Android Studio 配置 SDK 路径，或设置 `ANDROID_HOME`。从仓库根目录使用自带的 Gradle Wrapper：
